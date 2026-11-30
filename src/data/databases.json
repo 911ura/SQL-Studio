@@ -1,0 +1,133 @@
+[
+  {
+    "id": "hr_company",
+    "name": "Компания и Персонал",
+    "subtitle": "Отделы, сотрудники, зарплаты и проекты",
+    "difficulty": "Базовый",
+    "normalizationLevel": "3NF (классическая реляционная)",
+    "description": "Классическая учебная база организации. Идеальна для освоения SELECT, фильтрации, агрегаций, иерархии руководитель-сотрудник (Self-JOIN) и учёта зарплат.",
+    "layoutPositions": {
+      "departments": { "x": 40, "y": 40 },
+      "employees": { "x": 330, "y": 40 },
+      "salaries": { "x": 650, "y": 40 },
+      "projects": { "x": 40, "y": 310 },
+      "employee_projects": { "x": 350, "y": 310 }
+    },
+    "schemaSql": "PRAGMA foreign_keys = ON;\n\nCREATE TABLE departments (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL UNIQUE,\n  city TEXT NOT NULL,\n  budget INTEGER NOT NULL CHECK (budget >= 0)\n);\n\nCREATE TABLE employees (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  full_name TEXT NOT NULL,\n  position TEXT NOT NULL,\n  department_id INTEGER REFERENCES departments(id) ON DELETE SET NULL,\n  manager_id INTEGER REFERENCES employees(id) ON DELETE SET NULL,\n  hire_date TEXT NOT NULL,\n  email TEXT NOT NULL UNIQUE\n);\n\nCREATE TABLE salaries (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,\n  amount INTEGER NOT NULL CHECK (amount > 0),\n  bonus INTEGER NOT NULL DEFAULT 0,\n  effective_from TEXT NOT NULL\n);\n\nCREATE TABLE projects (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  title TEXT NOT NULL,\n  department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,\n  deadline TEXT NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('planned', 'active', 'completed'))\n);\n\nCREATE TABLE employee_projects (\n  employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,\n  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  role TEXT NOT NULL,\n  hours_allocated INTEGER NOT NULL DEFAULT 20,\n  PRIMARY KEY (employee_id, project_id)\n);\n\nCREATE INDEX idx_employees_dept ON employees(department_id);\nCREATE INDEX idx_salaries_emp ON salaries(employee_id);",
+    "seedSql": "INSERT INTO departments (id, name, city, budget) VALUES\n  (1, 'Разработка', 'Москва', 4500000),\n  (2, 'Аналитика данных', 'Санкт-Петербург', 2800000),\n  (3, 'Продукт и дизайн', 'Москва', 2100000),\n  (4, 'Маркетинг', 'Казань', 1600000),\n  (5, 'Безопасность', 'Новосибирск', 1900000);\n\nINSERT INTO employees (id, full_name, position, department_id, manager_id, hire_date, email) VALUES\n  (1, 'Алексей Смирнов', 'Технический директор', 1, NULL, '2020-03-15', 'a.smirnov@corp.ru'),\n  (2, 'Елена Кузнецова', 'Руководитель разработки', 1, 1, '2021-06-01', 'e.kuznetsova@corp.ru'),\n  (3, 'Дмитрий Волков', 'Старший backend-инженер', 1, 2, '2022-02-10', 'd.volkov@corp.ru'),\n  (4, 'Анна Соколова', 'Frontend-разработчик', 1, 2, '2023-04-18', 'a.sokolova@corp.ru'),\n  (5, 'Иван Морозов', 'Ведущий дата-аналитик', 2, 1, '2021-09-12', 'i.morozov@corp.ru'),\n  (6, 'Мария Новикова', 'BI-аналитик', 2, 5, '2023-08-07', 'm.novikova@corp.ru'),\n  (7, 'Сергей Павлов', 'Продуктовый дизайнер', 3, 1, '2022-05-20', 's.pavlov@corp.ru'),\n  (8, 'Ольга Козлова', 'UX-исследователь', 3, 7, '2024-01-15', 'o.kozlova@corp.ru'),\n  (9, 'Никита Лебедев', 'Менеджер по маркетингу', 4, 1, '2022-11-03', 'n.lebedev@corp.ru'),\n  (10, 'Татьяна Егорова', 'Инженер SQL-инфраструктуры', NULL, 2, '2024-05-10', 't.egorova@corp.ru');\n\nINSERT INTO salaries (employee_id, amount, bonus, effective_from) VALUES\n  (1, 380000, 60000, '2024-01-01'),\n  (2, 310000, 45000, '2024-01-01'),\n  (3, 250000, 30000, '2024-03-01'),\n  (4, 195000, 15000, '2024-02-01'),\n  (5, 270000, 35000, '2024-01-01'),\n  (6, 175000, 12000, '2024-04-01'),\n  (7, 230000, 20000, '2024-01-01'),\n  (8, 165000, 10000, '2024-06-01'),\n  (9, 185000, 25000, '2024-01-01'),\n  (10, 210000, 15000, '2024-05-10');\n\nINSERT INTO projects (id, title, department_id, deadline, status) VALUES\n  (1, 'Миграция хранилища на SQLite/PG', 1, '2026-12-30', 'active'),\n  (2, 'Витрина отчётности продаж', 2, '2026-09-15', 'active'),\n  (3, 'Редизайн личного кабинета', 3, '2026-06-01', 'completed'),\n  (4, 'Запуск осенней кампании', 4, '2026-10-20', 'planned');\n\nINSERT INTO employee_projects (employee_id, project_id, role, hours_allocated) VALUES\n  (2, 1, 'Архитектор', 15),\n  (3, 1, 'Основной разработчик', 35),\n  (4, 1, 'UI-интеграция', 20),\n  (5, 2, 'Руководитель витрины', 25),\n  (6, 2, 'Дашборды', 30),\n  (7, 3, 'Ведущий дизайнер', 25),\n  (8, 3, 'Юзабилити-тесты', 20),\n  (9, 4, 'Стратегия', 30);",
+    "sampleQueries": [
+      {
+        "title": "Зарплаты по отделам",
+        "sql": "SELECT d.name AS department, COUNT(e.id) AS staff_count, ROUND(AVG(s.amount + s.bonus)) AS avg_income\nFROM departments d\nLEFT JOIN employees e ON e.department_id = d.id\nLEFT JOIN salaries s ON s.employee_id = e.id\nGROUP BY d.id, d.name\nORDER BY avg_income DESC;"
+      },
+      {
+        "title": "Иерархия: сотрудник и руководитель",
+        "sql": "SELECT e.full_name AS employee, e.position, COALESCE(m.full_name, 'Без руководителя') AS manager\nFROM employees e\nLEFT JOIN employees m ON e.manager_id = m.id\nORDER BY e.id;"
+      }
+    ]
+  },
+  {
+    "id": "ecommerce_shop",
+    "name": "Интернет-магазин",
+    "subtitle": "Товары, категории, клиенты, заказы и отзывы",
+    "difficulty": "Средний",
+    "normalizationLevel": "3NF (транзакционная модель)",
+    "description": "Полноценная модель электронной коммерции: каталог с остатками, клиенты из разных городов, заказы со статусами, позиции заказов и рейтинги товаров.",
+    "layoutPositions": {
+      "categories": { "x": 35, "y": 40 },
+      "products": { "x": 310, "y": 40 },
+      "customers": { "x": 35, "y": 290 },
+      "orders": { "x": 310, "y": 290 },
+      "order_items": { "x": 620, "y": 290 },
+      "reviews": { "x": 620, "y": 40 }
+    },
+    "schemaSql": "PRAGMA foreign_keys = ON;\n\nCREATE TABLE categories (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL UNIQUE,\n  parent_id INTEGER REFERENCES categories(id)\n);\n\nCREATE TABLE products (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  sku TEXT NOT NULL UNIQUE,\n  title TEXT NOT NULL,\n  category_id INTEGER NOT NULL REFERENCES categories(id),\n  price INTEGER NOT NULL CHECK (price > 0),\n  stock_qty INTEGER NOT NULL DEFAULT 0 CHECK (stock_qty >= 0)\n);\n\nCREATE TABLE customers (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  full_name TEXT NOT NULL,\n  city TEXT NOT NULL,\n  segment TEXT NOT NULL CHECK (segment IN ('standard', 'vip', 'wholesale')),\n  registered_at TEXT NOT NULL\n);\n\nCREATE TABLE orders (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  customer_id INTEGER NOT NULL REFERENCES customers(id),\n  order_date TEXT NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('new', 'paid', 'shipped', 'delivered', 'cancelled'))\n);\n\nCREATE TABLE order_items (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,\n  product_id INTEGER NOT NULL REFERENCES products(id),\n  quantity INTEGER NOT NULL CHECK (quantity > 0),\n  unit_price INTEGER NOT NULL CHECK (unit_price > 0)\n);\n\nCREATE TABLE reviews (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,\n  customer_id INTEGER NOT NULL REFERENCES customers(id),\n  rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),\n  comment TEXT,\n  created_at TEXT NOT NULL\n);\n\nCREATE INDEX idx_orders_customer ON orders(customer_id);\nCREATE INDEX idx_items_order ON order_items(order_id);",
+    "seedSql": "INSERT INTO categories (id, name, parent_id) VALUES\n  (1, 'Электроника', NULL),\n  (2, 'Ноутбуки', 1),\n  (3, 'Периферия', 1),\n  (4, 'Рабочее место', NULL),\n  (5, 'Кресла и столы', 4);\n\nINSERT INTO products (id, sku, title, category_id, price, stock_qty) VALUES\n  (1, 'NB-1401', 'Ультрабук Pro 14', 2, 118000, 12),\n  (2, 'NB-1602', 'Рабочая станция 16', 2, 185000, 5),\n  (3, 'KB-880', 'Механическая клавиатура Tactile', 3, 12500, 34),\n  (4, 'MS-420', 'Эргономичная мышь Wireless', 3, 7900, 48),\n  (5, 'MN-274', 'Монитор 27\" 4K IPS', 3, 46000, 19),\n  (6, 'CH-900', 'Кресло сетчатое ErgoMesh', 5, 34500, 8),\n  (7, 'DK-140', 'Стол с электрорегулировкой', 5, 52000, 4);\n\nINSERT INTO customers (id, full_name, city, segment, registered_at) VALUES\n  (1, 'Артём Белов', 'Москва', 'vip', '2024-02-14'),\n  (2, 'Ксения Орлова', 'Санкт-Петербург', 'standard', '2024-05-19'),\n  (3, 'Виктор Захаров', 'Екатеринбург', 'wholesale', '2024-03-08'),\n  (4, 'Дарья Фёдорова', 'Казань', 'standard', '2025-01-22'),\n  (5, 'Максим Громов', 'Москва', 'vip', '2025-04-11'),\n  (6, 'Полина Тихонова', 'Самара', 'standard', '2025-09-03');\n\nINSERT INTO orders (id, customer_id, order_date, status) VALUES\n  (101, 1, '2026-01-15', 'delivered'),\n  (102, 2, '2026-01-18', 'delivered'),\n  (103, 3, '2026-02-02', 'shipped'),\n  (104, 1, '2026-02-14', 'paid'),\n  (105, 4, '2026-02-20', 'cancelled'),\n  (106, 5, '2026-03-01', 'new');\n\nINSERT INTO order_items (order_id, product_id, quantity, unit_price) VALUES\n  (101, 1, 1, 118000),\n  (101, 3, 1, 12500),\n  (102, 4, 2, 7900),\n  (102, 5, 1, 46000),\n  (103, 2, 2, 180000),\n  (103, 6, 2, 34500),\n  (104, 7, 1, 52000),\n  (105, 3, 1, 12500),\n  (106, 5, 2, 46000);\n\nINSERT INTO reviews (product_id, customer_id, rating, comment, created_at) VALUES\n  (1, 1, 5, 'Тихий и быстрый экран', '2026-01-25'),\n  (3, 1, 5, 'Приятные свитчи для кода', '2026-01-26'),\n  (5, 2, 4, 'Отличная цветопередача, ножка массивная', '2026-01-28'),\n  (2, 3, 5, 'Мощность для тяжёлой компиляции', '2026-02-10');",
+    "sampleQueries": [
+      {
+        "title": "Выручка по оплаченным и доставленным заказам",
+        "sql": "SELECT o.id AS order_id, c.full_name, o.status, SUM(oi.quantity * oi.unit_price) AS order_total\nFROM orders o\nJOIN customers c ON c.id = o.customer_id\nJOIN order_items oi ON oi.order_id = o.id\nWHERE o.status IN ('paid', 'shipped', 'delivered')\nGROUP BY o.id, c.full_name, o.status\nORDER BY order_total DESC;"
+      },
+      {
+        "title": "Товары без единого отзыва",
+        "sql": "SELECT p.sku, p.title, p.price\nFROM products p\nLEFT JOIN reviews r ON r.product_id = p.id\nWHERE r.id IS NULL;"
+      }
+    ]
+  },
+  {
+    "id": "blog_platform",
+    "name": "Блог и Сообщество",
+    "subtitle": "Пользователи, статьи, комментарии и теги",
+    "difficulty": "Базовый",
+    "normalizationLevel": "3NF (многие-ко-многим)",
+    "description": "Социальная платформа публикаций: авторы статей, вложенные комментарии (ответы на комментарии), система тегов many-to-many и счётчики просмотров.",
+    "layoutPositions": {
+      "users": { "x": 40, "y": 40 },
+      "posts": { "x": 330, "y": 40 },
+      "comments": { "x": 640, "y": 40 },
+      "tags": { "x": 40, "y": 310 },
+      "post_tags": { "x": 330, "y": 310 }
+    },
+    "schemaSql": "PRAGMA foreign_keys = ON;\n\nCREATE TABLE users (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  username TEXT NOT NULL UNIQUE,\n  display_name TEXT NOT NULL,\n  role TEXT NOT NULL CHECK (role IN ('author', 'editor', 'reader')),\n  joined_at TEXT NOT NULL\n);\n\nCREATE TABLE posts (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n  title TEXT NOT NULL,\n  published INTEGER NOT NULL DEFAULT 1 CHECK (published IN (0, 1)),\n  views INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL\n);\n\nCREATE TABLE comments (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,\n  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n  parent_comment_id INTEGER REFERENCES comments(id) ON DELETE CASCADE,\n  body TEXT NOT NULL,\n  created_at TEXT NOT NULL\n);\n\nCREATE TABLE tags (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  slug TEXT NOT NULL UNIQUE\n);\n\nCREATE TABLE post_tags (\n  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,\n  tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,\n  PRIMARY KEY (post_id, tag_id)\n);",
+    "seedSql": "INSERT INTO users (id, username, display_name, role, joined_at) VALUES\n  (1, 'sql_master', 'Кирилл Воронов', 'author', '2024-01-10'),\n  (2, 'data_anna', 'Анна Миронова', 'editor', '2024-03-22'),\n  (3, 'dev_timur', 'Тимур Алиев', 'author', '2024-07-15'),\n  (4, 'reader_olga', 'Ольга Савина', 'reader', '2025-02-01'),\n  (5, 'junior_pavel', 'Павел Крылов', 'reader', '2025-05-19');\n\nINSERT INTO posts (id, author_id, title, published, views, created_at) VALUES\n  (1, 1, 'Как работают B-Tree индексы в SQLite', 1, 3420, '2026-01-12'),\n  (2, 1, 'Типичные ошибки при использовании LEFT JOIN', 1, 5180, '2026-02-04'),\n  (3, 2, 'Нормализация 3NF на практических примерах', 1, 2890, '2026-02-18'),\n  (4, 3, 'Оконные функции вместо громоздких подзапросов', 1, 4120, '2026-03-02'),\n  (5, 3, 'Черновик: вакуумирование и WAL-режим', 0, 14, '2026-03-10');\n\nINSERT INTO comments (id, post_id, user_id, parent_comment_id, body, created_at) VALUES\n  (1, 1, 4, NULL, 'Наконец-то понял разницу между SCAN и SEARCH!', '2026-01-13'),\n  (2, 1, 1, 1, 'Рад помочь! Проверьте через EXPLAIN QUERY PLAN.', '2026-01-13'),\n  (3, 2, 5, NULL, 'Условие в WHERE действительно превращает LEFT JOIN в INNER!', '2026-02-05'),\n  (4, 2, 2, 3, 'Да, фильтр правой таблицы нужно переносить в ON.', '2026-02-05'),\n  (5, 4, 4, NULL, 'ROW_NUMBER() сэкономил мне 30 строк SQL.', '2026-03-03');\n\nINSERT INTO tags (id, slug) VALUES\n  (1, 'sqlite'),\n  (2, 'performance'),\n  (3, 'joins'),\n  (4, 'architecture'),\n  (5, 'window-functions');\n\nINSERT INTO post_tags (post_id, tag_id) VALUES\n  (1, 1), (1, 2),\n  (2, 3), (2, 1),\n  (3, 4),\n  (4, 5), (4, 2),\n  (5, 1), (5, 2);",
+    "sampleQueries": [
+      {
+        "title": "Статьи и список тегов через GROUP_CONCAT",
+        "sql": "SELECT p.title, u.display_name AS author, p.views, GROUP_CONCAT(t.slug, ', ') AS tags\nFROM posts p\nJOIN users u ON u.id = p.author_id\nLEFT JOIN post_tags pt ON pt.post_id = p.id\nLEFT JOIN tags t ON t.id = pt.tag_id\nWHERE p.published = 1\nGROUP BY p.id\nORDER BY p.views DESC;"
+      }
+    ]
+  },
+  {
+    "id": "cinema_db",
+    "name": "Кинотека",
+    "subtitle": "Фильмы, режиссёры, актёры и рейтинги",
+    "difficulty": "Средний",
+    "normalizationLevel": "3NF (связи M:N с атрибутами)",
+    "description": "База киноиндустрии: фильмы, режиссёры, жанры, актёрский состав с ролями и гонорарами, а также зрительские оценки для расчёта средних рейтингов.",
+    "layoutPositions": {
+      "directors": { "x": 40, "y": 40 },
+      "genres": { "x": 40, "y": 240 },
+      "movies": { "x": 320, "y": 80 },
+      "actors": { "x": 630, "y": 310 },
+      "movie_cast": { "x": 320, "y": 310 },
+      "ratings": { "x": 630, "y": 40 }
+    },
+    "schemaSql": "PRAGMA foreign_keys = ON;\n\nCREATE TABLE directors (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL,\n  country TEXT NOT NULL\n);\n\nCREATE TABLE genres (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL UNIQUE\n);\n\nCREATE TABLE movies (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  title TEXT NOT NULL,\n  release_year INTEGER NOT NULL,\n  duration_min INTEGER NOT NULL,\n  director_id INTEGER NOT NULL REFERENCES directors(id),\n  genre_id INTEGER NOT NULL REFERENCES genres(id),\n  box_office_mln REAL NOT NULL DEFAULT 0\n);\n\nCREATE TABLE actors (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL,\n  birth_year INTEGER NOT NULL\n);\n\nCREATE TABLE movie_cast (\n  movie_id INTEGER NOT NULL REFERENCES movies(id) ON DELETE CASCADE,\n  actor_id INTEGER NOT NULL REFERENCES actors(id) ON DELETE CASCADE,\n  character_name TEXT NOT NULL,\n  is_lead INTEGER NOT NULL DEFAULT 0 CHECK (is_lead IN (0, 1)),\n  PRIMARY KEY (movie_id, actor_id)\n);\n\nCREATE TABLE ratings (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  movie_id INTEGER NOT NULL REFERENCES movies(id) ON DELETE CASCADE,\n  critic_name TEXT NOT NULL,\n  score REAL NOT NULL CHECK (score >= 1 AND score <= 10)\n);",
+    "seedSql": "INSERT INTO directors (id, name, country) VALUES\n  (1, 'Кристофер Нолан', 'Великобритания'),\n  (2, 'Дени Вильнёв', 'Канада'),\n  (3, 'Пон Чжун Хо', 'Южная Корея'),\n  (4, 'Андрей Звягинцев', 'Россия');\n\nINSERT INTO genres (id, name) VALUES\n  (1, 'Научная фантастика'),\n  (2, 'Триллер'),\n  (3, 'Драма');\n\nINSERT INTO movies (id, title, release_year, duration_min, director_id, genre_id, box_office_mln) VALUES\n  (1, 'Начало', 2010, 148, 1, 1, 836.8),\n  (2, 'Интерстеллар', 2014, 169, 1, 1, 701.7),\n  (3, 'Прибытие', 2016, 116, 2, 1, 203.4),\n  (4, 'Дюна', 2021, 155, 2, 1, 402.0),\n  (5, 'Паразиты', 2019, 132, 3, 2, 263.1),\n  (6, 'Левиафан', 2014, 140, 4, 3, 1.5);\n\nINSERT INTO actors (id, name, birth_year) VALUES\n  (1, 'Леонардо ДиКаприо', 1974),\n  (2, 'Мэттью Макконахи', 1969),\n  (3, 'Энн Хэтэуэй', 1982),\n  (4, 'Эми Адамс', 1974),\n  (5, 'Тимоти Шаламе', 1995),\n  (6, 'Сон Кан Хо', 1967),\n  (7, 'Алексей Серебряков', 1964);\n\nINSERT INTO movie_cast (movie_id, actor_id, character_name, is_lead) VALUES\n  (1, 1, 'Доминик Кобб', 1),\n  (2, 2, 'Джозеф Купер', 1),\n  (2, 3, 'Амелия Брэнд', 1),\n  (3, 4, 'Луиза Бэнкс', 1),\n  (4, 5, 'Пол Атрейдес', 1),\n  (5, 6, 'Ки Тхэк', 1),\n  (6, 7, 'Николай Сергеев', 1);\n\nINSERT INTO ratings (movie_id, critic_name, score) VALUES\n  (1, 'Кинопоиск', 8.7),\n  (1, 'IMDb', 8.8),\n  (2, 'Кинопоиск', 8.6),\n  (2, 'IMDb', 8.7),\n  (3, 'IMDb', 7.9),\n  (4, 'Кинопоиск', 7.7),\n  (5, 'IMDb', 8.5),\n  (5, 'Rotten', 9.2),\n  (6, 'Кинопоиск', 6.9);",
+    "sampleQueries": [
+      {
+        "title": "Топ фильмов по среднему рейтингу",
+        "sql": "SELECT m.title, m.release_year, d.name AS director, ROUND(AVG(r.score), 2) AS avg_score\nFROM movies m\nJOIN directors d ON d.id = m.director_id\nJOIN ratings r ON r.movie_id = m.id\nGROUP BY m.id\nORDER BY avg_score DESC;"
+      }
+    ]
+  },
+  {
+    "id": "university_erp",
+    "name": "Университет 3NF (Сложная)",
+    "subtitle": "Факультеты, курсы, M:N записи, пререквизиты, оценки",
+    "difficulty": "Продвинутый",
+    "normalizationLevel": "BCNF / 3NF (высокая нормализация)",
+    "description": "Продвинутая нормализованная схема без дублирования данных: составные первичные ключи, связь многие-ко-многим с самой собой (пререквизиты курсов), аудиторное расписание и успеваемость студентов.",
+    "layoutPositions": {
+      "faculties": { "x": 35, "y": 35 },
+      "professors": { "x": 310, "y": 35 },
+      "courses": { "x": 600, "y": 35 },
+      "course_prerequisites": { "x": 880, "y": 35 },
+      "students": { "x": 35, "y": 295 },
+      "enrollments": { "x": 310, "y": 295 },
+      "schedules": { "x": 600, "y": 295 }
+    },
+    "schemaSql": "PRAGMA foreign_keys = ON;\n\nCREATE TABLE faculties (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  code TEXT NOT NULL UNIQUE,\n  name TEXT NOT NULL\n);\n\nCREATE TABLE professors (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  full_name TEXT NOT NULL,\n  faculty_id INTEGER NOT NULL REFERENCES faculties(id),\n  academic_rank TEXT NOT NULL CHECK (academic_rank IN ('Доцент', 'Профессор', 'Старший преподаватель'))\n);\n\nCREATE TABLE courses (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  code TEXT NOT NULL UNIQUE,\n  title TEXT NOT NULL,\n  credits INTEGER NOT NULL CHECK (credits BETWEEN 1 AND 10),\n  faculty_id INTEGER NOT NULL REFERENCES faculties(id),\n  professor_id INTEGER NOT NULL REFERENCES professors(id)\n);\n\nCREATE TABLE course_prerequisites (\n  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,\n  prerequisite_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,\n  PRIMARY KEY (course_id, prerequisite_id),\n  CHECK (course_id <> prerequisite_id)\n);\n\nCREATE TABLE students (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  student_card TEXT NOT NULL UNIQUE,\n  full_name TEXT NOT NULL,\n  faculty_id INTEGER NOT NULL REFERENCES faculties(id),\n  enrollment_year INTEGER NOT NULL\n);\n\nCREATE TABLE enrollments (\n  student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,\n  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,\n  semester TEXT NOT NULL,\n  grade INTEGER CHECK (grade IS NULL OR (grade BETWEEN 2 AND 5)),\n  PRIMARY KEY (student_id, course_id, semester)\n);\n\nCREATE TABLE schedules (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,\n  weekday TEXT NOT NULL,\n  room TEXT NOT NULL,\n  start_time TEXT NOT NULL,\n  UNIQUE (room, weekday, start_time)\n);",
+    "seedSql": "INSERT INTO faculties (id, code, name) VALUES\n  (1, 'CS', 'Информатика и вычислительная техника'),\n  (2, 'MATH', 'Прикладная математика'),\n  (3, 'ECON', 'Цифровая экономика');\n\nINSERT INTO professors (id, full_name, faculty_id, academic_rank) VALUES\n  (1, 'Проф. В. И. Громов', 1, 'Профессор'),\n  (2, 'Доц. Е. С. Крылова', 1, 'Доцент'),\n  (3, 'Проф. А. Н. Соболев', 2, 'Профессор'),\n  (4, 'Ст. преп. М. Д. Белов', 3, 'Старший преподаватель');\n\nINSERT INTO courses (id, code, title, credits, faculty_id, professor_id) VALUES\n  (1, 'CS101', 'Алгоритмы и структуры данных', 5, 1, 1),\n  (2, 'CS201', 'Проектирование баз данных', 4, 1, 2),\n  (3, 'CS301', 'Распределённые хранилища', 5, 1, 1),\n  (4, 'M101', 'Дискретная математика', 4, 2, 3),\n  (5, 'E105', 'Бизнес-аналитика и SQL', 3, 3, 4);\n\nINSERT INTO course_prerequisites (course_id, prerequisite_id) VALUES\n  (2, 1),\n  (2, 4),\n  (3, 2);\n\nINSERT INTO students (id, student_card, full_name, faculty_id, enrollment_year) VALUES\n  (1, 'ST-2024-01', 'Роман Васильев', 1, 2024),\n  (2, 'ST-2024-02', 'Алина Зайцева', 1, 2024),\n  (3, 'ST-2024-03', 'Игорь Мельников', 2, 2024),\n  (4, 'ST-2025-04', 'Софья Никитина', 3, 2025);\n\nINSERT INTO enrollments (student_id, course_id, semester, grade) VALUES\n  (1, 1, '2025-осень', 5),\n  (1, 4, '2025-осень', 4),\n  (1, 2, '2026-весна', 5),\n  (2, 1, '2025-осень', 4),\n  (2, 2, '2026-весна', 5),\n  (3, 4, '2025-осень', 5),\n  (3, 2, '2026-весна', 3),\n  (4, 5, '2026-весна', NULL);\n\nINSERT INTO schedules (course_id, weekday, room, start_time) VALUES\n  (1, 'Понедельник', 'Ауд. 304', '09:00'),\n  (2, 'Среда', 'Ауд. 412', '10:45'),\n  (3, 'Пятница', 'Ауд. 412', '12:30'),\n  (4, 'Вторник', 'Ауд. 108', '09:00'),\n  (5, 'Четверг', 'Ауд. 215', '14:15');",
+    "sampleQueries": [
+      {
+        "title": "Курсы и их обязательные пререквизиты",
+        "sql": "SELECT c.code || ' ' || c.title AS course, COALESCE(p.code || ' ' || p.title, 'Нет пререквизитов') AS prerequisite\nFROM courses c\nLEFT JOIN course_prerequisites cp ON cp.course_id = c.id\nLEFT JOIN courses p ON p.id = cp.prerequisite_id\nORDER BY c.code;"
+      },
+      {
+        "title": "Средний балл студентов (оконная функция RANK)",
+        "sql": "SELECT s.full_name, ROUND(AVG(e.grade), 2) AS gpa,\n       RANK() OVER (ORDER BY AVG(e.grade) DESC) AS rating_pos\nFROM students s\nJOIN enrollments e ON e.student_id = s.id\nWHERE e.grade IS NOT NULL\nGROUP BY s.id, s.full_name;"
+      }
+    ]
+  }
+]

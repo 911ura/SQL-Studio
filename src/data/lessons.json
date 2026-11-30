@@ -1,0 +1,262 @@
+[
+  {
+    "id": "lesson-01-select",
+    "order": 1,
+    "module": "Основы выборки",
+    "title": "01. Первый запрос SELECT и псевдонимы",
+    "level": "Начальный",
+    "dbId": "hr_company",
+    "durationMin": 5,
+    "markdownContent": "### Извлечение данных с помощью `SELECT`\n\nОператор `SELECT` читает строки из таблицы. В реальных проектах вместо `SELECT *` указывают конкретные столбцы — это снижает нагрузку на сеть и диск.\n\n**Синтаксис:**\n```sql\nSELECT столбец1, столбец2 AS псевдоним\nFROM имя_таблицы;\n```\n\n- `AS` задаёт понятное имя столбца в итоговой таблице.\n- Строковые литералы в SQL заключаются в **одинарные** кавычки `'текст'`.",
+    "exampleSql": "SELECT full_name AS сотрудник, position AS должность\nFROM employees;",
+    "task": {
+      "id": "task-01",
+      "prompt": "Выведите названия всех отделов (`name`) и их города (`city`) из таблицы `departments`.",
+      "hint": "Укажите два столбца через запятую после SELECT и таблицу departments после FROM.",
+      "solutionSql": "SELECT name, city FROM departments;",
+      "checkType": "result_set",
+      "orderMatters": false,
+      "xp": 50
+    }
+  },
+  {
+    "id": "lesson-02-where-order",
+    "order": 2,
+    "module": "Основы выборки",
+    "title": "02. Фильтрация WHERE, сортировка и LIMIT",
+    "level": "Начальный",
+    "dbId": "ecommerce_shop",
+    "durationMin": 7,
+    "markdownContent": "### Фильтрация и упорядочивание\n\nПредложение `WHERE` отсеивает строки **до** сортировки и выдачи. Порядок выполнения SQL-запроса: `FROM` → `WHERE` → `SELECT` → `ORDER BY` → `LIMIT`.\n\n- Операторы сравнения: `=`, `<>` (или `!=`), `>`, `<`, `>=`, `<=`, `BETWEEN`, `IN (...)`, `LIKE '%текст%'`.\n- Для проверки на пустоту используйте `IS NULL` (а не `= NULL`!).\n- `ORDER BY столбец DESC` сортирует по убыванию, `ASC` — по возрастанию.",
+    "exampleSql": "SELECT title, price, stock_qty\nFROM products\nWHERE price >= 30000 AND stock_qty > 5\nORDER BY price DESC;",
+    "task": {
+      "id": "task-02",
+      "prompt": "Найдите 3 самых дорогих товара (столбцы `title`, `price`) из таблицы `products`, цена которых меньше `150000`, отсортированных по убыванию цены.",
+      "hint": "Используйте WHERE price < 150000, ORDER BY price DESC и LIMIT 3.",
+      "solutionSql": "SELECT title, price FROM products WHERE price < 150000 ORDER BY price DESC LIMIT 3;",
+      "checkType": "result_set",
+      "orderMatters": true,
+      "xp": 60
+    }
+  },
+  {
+    "id": "lesson-03-groupby",
+    "order": 3,
+    "module": "Агрегация и аналитика",
+    "title": "03. Группировка GROUP BY и фильтр HAVING",
+    "level": "Начальный",
+    "dbId": "ecommerce_shop",
+    "durationMin": 8,
+    "markdownContent": "### Агрегатные функции и группы\n\nФункции `COUNT()`, `SUM()`, `AVG()`, `MIN()`, `MAX()` сворачивают несколько строк в одну.\n\n- `WHERE` фильтрует **исходные строки** до группировки.\n- `HAVING` фильтрует **уже собранные группы** после `GROUP BY`.\n\n**Важно:** любой неагрегированный столбец в `SELECT` обязан присутствовать в `GROUP BY`.",
+    "exampleSql": "SELECT status, COUNT(*) AS orders_count\nFROM orders\nGROUP BY status\nHAVING COUNT(*) >= 1;",
+    "task": {
+      "id": "task-03",
+      "prompt": "Посчитайте количество клиентов в каждом городе (`city` и `clients_count`) из таблицы `customers`, оставив только города, где больше `1` клиента.",
+      "hint": "Сгруппируйте по city, используйте COUNT(*) AS clients_count и HAVING COUNT(*) > 1.",
+      "solutionSql": "SELECT city, COUNT(*) AS clients_count FROM customers GROUP BY city HAVING COUNT(*) > 1;",
+      "checkType": "result_set",
+      "orderMatters": false,
+      "xp": 75
+    }
+  },
+  {
+    "id": "lesson-04-inner-join",
+    "order": 4,
+    "module": "Соединение таблиц",
+    "title": "04. INNER JOIN — объединение связанных таблиц",
+    "level": "Средний",
+    "dbId": "hr_company",
+    "durationMin": 10,
+    "markdownContent": "### Внутреннее соединение (`INNER JOIN`)\n\nРеляционные базы хранят сущности в разных таблицах, связанных через внешние ключи (`FOREIGN KEY`). `INNER JOIN` возвращает только те пары строк, для которых условие в `ON` истинно.\n\n**Совет:** Попробуйте переключиться на вкладку **«Визуализатор JOIN»** внизу после выполнения запроса, чтобы увидеть сопоставление строк по шагам!",
+    "exampleSql": "SELECT e.full_name, d.name AS department\nFROM employees e\nINNER JOIN departments d ON e.department_id = d.id;",
+    "task": {
+      "id": "task-04",
+      "prompt": "Выведите ФИО сотрудника (`full_name`), название его отдела (`department_name`) и базовую зарплату (`amount`) для всех сотрудников, у которых указан отдел.",
+      "hint": "Соедините employees с departments по department_id = d.id, и с salaries по s.employee_id = e.id.",
+      "solutionSql": "SELECT e.full_name, d.name AS department_name, s.amount FROM employees e INNER JOIN departments d ON e.department_id = d.id INNER JOIN salaries s ON s.employee_id = e.id;",
+      "checkType": "result_set",
+      "orderMatters": false,
+      "xp": 90
+    }
+  },
+  {
+    "id": "lesson-05-left-join",
+    "order": 5,
+    "module": "Соединение таблиц",
+    "title": "05. LEFT JOIN и поиск отсутствующих связей",
+    "level": "Средний",
+    "dbId": "hr_company",
+    "durationMin": 10,
+    "markdownContent": "### Левое внешнее соединение (`LEFT JOIN`)\n\n`LEFT JOIN` сохраняет **все** строки из левой таблицы, даже если в правой таблице не нашлось совпадений — недостающие поля заполняются значением `NULL`.\n\nЭто классический приём поиска «осиротевших» записей или пустых категорий через `WHERE right_table.id IS NULL`.\n\n**Ловушка:** условие по правой таблице, перенесённое в `WHERE`, отсечёт `NULL`-строки и превратит `LEFT JOIN` в `INNER JOIN`!",
+    "exampleSql": "SELECT e.full_name, d.name AS department\nFROM employees e\nLEFT JOIN departments d ON e.department_id = d.id\nWHERE d.id IS NULL;",
+    "task": {
+      "id": "task-05",
+      "prompt": "Найдите названия отделов (`name`) из таблицы `departments`, в которых сейчас не числится ни одного сотрудника.",
+      "hint": "Сделайте LEFT JOIN от departments к employees и отфильтруйте WHERE e.id IS NULL.",
+      "solutionSql": "SELECT d.name FROM departments d LEFT JOIN employees e ON e.department_id = d.id WHERE e.id IS NULL;",
+      "checkType": "result_set",
+      "orderMatters": false,
+      "xp": 100
+    }
+  },
+  {
+    "id": "lesson-06-self-join",
+    "order": 6,
+    "module": "Соединение таблиц",
+    "title": "06. Self-JOIN и связи многие-ко-многим (M:N)",
+    "level": "Средний",
+    "dbId": "cinema_db",
+    "durationMin": 10,
+    "markdownContent": "### Связи M:N через промежуточную таблицу\n\nВ реальных схемах связь «многие-ко-многим» (например, *фильмы ↔ актёры* или *статьи ↔ теги*) реализуется через таблицу-связку (`movie_cast`). Чтобы получить данные с двух сторон, таблицу-связку соединяют последовательно двумя `JOIN`.\n\nА если таблица ссылается сама на себя (например, `employees.manager_id → employees.id`), используют два разных псевдонима одной таблицы (`e` и `m`).",
+    "exampleSql": "SELECT m.title, a.name AS actor, mc.character_name\nFROM movies m\nJOIN movie_cast mc ON mc.movie_id = m.id\nJOIN actors a ON a.id = mc.actor_id;",
+    "task": {
+      "id": "task-06",
+      "prompt": "Для базы кинотеки выведите название фильма (`title`), имя актёра (`actor_name`) и сыгранного персонажа (`character_name`) только для фильмов режиссёра `Кристофер Нолан`.",
+      "hint": "Соедините movies, directors, movie_cast и actors, затем отфильтруйте d.name = 'Кристофер Нолан'.",
+      "solutionSql": "SELECT m.title, a.name AS actor_name, mc.character_name FROM movies m JOIN directors d ON d.id = m.director_id JOIN movie_cast mc ON mc.movie_id = m.id JOIN actors a ON a.id = mc.actor_id WHERE d.name = 'Кристофер Нолан';",
+      "checkType": "result_set",
+      "orderMatters": false,
+      "xp": 110
+    }
+  },
+  {
+    "id": "lesson-07-dml",
+    "order": 7,
+    "module": "Изменение данных (DML)",
+    "title": "07. INSERT, UPDATE, DELETE и сравнение До/После",
+    "level": "Средний",
+    "dbId": "blog_platform",
+    "durationMin": 10,
+    "markdownContent": "### Безопасное изменение строк\n\n- `INSERT INTO таблица (поля) VALUES (...)` добавляет строки.\n- `UPDATE таблица SET поле = значение WHERE ...` обновляет строки.\n- `DELETE FROM таблица WHERE ...` удаляет строки.\n\n**Золотое правило:** перед `UPDATE` или `DELETE` всегда проверяйте условие в `SELECT`! После выполнения DML-запроса откройте вкладку **«До / После»** внизу — эмулятор автоматически покажет изменённые ячейки и добавленные/удалённые строки.",
+    "exampleSql": "UPDATE posts\nSET views = views + 100\nWHERE id = 1;",
+    "task": {
+      "id": "task-07",
+      "prompt": "В таблице `posts` опубликуйте все черновики (`published = 0`), установив им `published = 1` и увеличив `views` на `50`.",
+      "hint": "Используйте UPDATE posts SET published = 1, views = views + 50 WHERE published = 0;",
+      "solutionSql": "UPDATE posts SET published = 1, views = views + 50 WHERE published = 0;",
+      "checkType": "table_state",
+      "targetTable": "posts",
+      "xp": 120
+    }
+  },
+  {
+    "id": "lesson-08-transactions",
+    "order": 8,
+    "module": "Надёжность и целостность",
+    "title": "08. Транзакции: BEGIN, COMMIT и ROLLBACK",
+    "level": "Средний",
+    "dbId": "ecommerce_shop",
+    "durationMin": 10,
+    "markdownContent": "### Атомарность операций (ACID)\n\nТранзакция объединяет несколько операций в единое неделимое действие: либо применяются **все** изменения (`COMMIT`), либо **ни одного** (`ROLLBACK`).\n\n```sql\nBEGIN TRANSACTION;\nUPDATE products SET stock_qty = stock_qty - 1 WHERE id = 1;\nINSERT INTO orders (customer_id, order_date, status) VALUES (1, '2026-03-15', 'paid');\nCOMMIT;\n```\n\nВ верхней панели редактора вы видите индикатор активной транзакции и кнопки быстрого `COMMIT` / `ROLLBACK`.",
+    "exampleSql": "BEGIN TRANSACTION;\nUPDATE products SET price = price + 1000 WHERE id = 3;\n-- Попробуйте нажать ROLLBACK или выполнить COMMIT;",
+    "task": {
+      "id": "task-08",
+      "prompt": "Выполните в одной транзакции (`BEGIN` ... `COMMIT`) обновление остатка товара `id = 1` в `products` (уменьшите `stock_qty` на `2`) и поднимите его `price` до `125000`.",
+      "hint": "Начните с BEGIN;, затем UPDATE products SET stock_qty = stock_qty - 2, price = 125000 WHERE id = 1; и завершите COMMIT;.",
+      "solutionSql": "BEGIN;\nUPDATE products SET stock_qty = stock_qty - 2, price = 125000 WHERE id = 1;\nCOMMIT;",
+      "checkType": "table_state",
+      "targetTable": "products",
+      "xp": 130
+    }
+  },
+  {
+    "id": "lesson-09-cte",
+    "order": 9,
+    "module": "Продвинутый SQL",
+    "title": "09. Подзапросы и CTE (WITH)",
+    "level": "Продвинутый",
+    "dbId": "hr_company",
+    "durationMin": 12,
+    "markdownContent": "### Читаемые многошаговые запросы через `WITH`\n\nОбобщённые табличные выражения (Common Table Expressions, `WITH`) позволяют разбить сложный запрос на именованные логические шаги вместо глубокой матрёшки из подзапросов.\n\n```sql\nWITH avg_sal AS (\n  SELECT AVG(amount) AS avg_amount FROM salaries\n)\nSELECT e.full_name, s.amount\nFROM employees e\nJOIN salaries s ON s.employee_id = e.id\nCROSS JOIN avg_sal\nWHERE s.amount > avg_sal.avg_amount;\n```",
+    "exampleSql": "WITH dept_stats AS (\n  SELECT department_id, COUNT(*) AS cnt\n  FROM employees\n  WHERE department_id IS NOT NULL\n  GROUP BY department_id\n)\nSELECT d.name, ds.cnt\nFROM dept_stats ds\nJOIN departments d ON d.id = ds.department_id;",
+    "task": {
+      "id": "task-09",
+      "prompt": "Используя CTE или подзапрос, найдите сотрудников (`full_name`, `amount`), чья базовая зарплата (`salaries.amount`) строго выше средней зарплаты по всей компании.",
+      "hint": "Посчитайте AVG(amount) в WITH-блоке, затем выберите сотрудников с s.amount > avg_val.",
+      "solutionSql": "WITH company_avg AS (SELECT AVG(amount) AS avg_amount FROM salaries) SELECT e.full_name, s.amount FROM employees e JOIN salaries s ON s.employee_id = e.id CROSS JOIN company_avg WHERE s.amount > company_avg.avg_amount;",
+      "checkType": "result_set",
+      "orderMatters": false,
+      "xp": 140
+    }
+  },
+  {
+    "id": "lesson-10-window",
+    "order": 10,
+    "module": "Продвинутый SQL",
+    "title": "10. Оконные функции: RANK, ROW_NUMBER и OVER",
+    "level": "Продвинутый",
+    "dbId": "university_erp",
+    "durationMin": 12,
+    "markdownContent": "### Аналитика без схлопывания строк\n\nВ отличие от `GROUP BY`, оконные функции (`OVER (...)`) не сжимают таблицу, а вычисляют рейтинг, скользящее среднее или накопительный итог для каждой строки в пределах её «окна» (`PARTITION BY`).\n\n- `ROW_NUMBER() OVER (PARTITION BY ... ORDER BY ...)` — уникальный номер строки.\n- `RANK()` — ранг с пропусками при равенстве.\n- `SUM(x) OVER (ORDER BY y)` — нарастающий итог.",
+    "exampleSql": "SELECT s.full_name, c.title, e.grade,\n       ROW_NUMBER() OVER (PARTITION BY c.id ORDER BY e.grade DESC) AS rank_in_course\nFROM enrollments e\nJOIN students s ON s.id = e.student_id\nJOIN courses c ON c.id = e.course_id\nWHERE e.grade IS NOT NULL;",
+    "task": {
+      "id": "task-10",
+      "prompt": "Для базы университета выведите название курса (`title`), количество кредитов (`credits`) и ранг курса по убыванию кредитов (`credit_rank` через `DENSE_RANK() OVER (ORDER BY credits DESC)`).",
+      "hint": "SELECT title, credits, DENSE_RANK() OVER (ORDER BY credits DESC) AS credit_rank FROM courses;",
+      "solutionSql": "SELECT title, credits, DENSE_RANK() OVER (ORDER BY credits DESC) AS credit_rank FROM courses;",
+      "checkType": "result_set",
+      "orderMatters": true,
+      "xp": 150
+    }
+  },
+  {
+    "id": "lesson-11-explain-indexes",
+    "order": 11,
+    "module": "Оптимизация и архитектура",
+    "title": "11. Индексы, нормализация 3NF и план выполнения EXPLAIN",
+    "level": "Продвинутый",
+    "dbId": "university_erp",
+    "durationMin": 12,
+    "markdownContent": "### Как СУБД ищет данные и почему нужна 3NF\n\n1. **1NF**: атомарные значения, нет повторяющихся групп столбцов.\n2. **2NF**: каждый неключевой атрибут зависит от **всего** составного первичного ключа целиком.\n3. **3NF**: нет транзитивных зависимостей между неключевыми столбцами (как в базе *Университет 3NF*).\n\nНажмите кнопку **«План (Explain)»** на панели редактора: SQLite покажет `SCAN` (полный перебор таблицы) или `SEARCH USING INDEX` (быстрый поиск по B-Tree индексу).",
+    "exampleSql": "SELECT c.code, c.title, p.full_name\nFROM courses c\nJOIN professors p ON p.id = c.professor_id\nWHERE c.code = 'CS201';",
+    "task": {
+      "id": "task-11",
+      "prompt": "Выведите код и название каждого курса (`course_code`, `course_title`) вместе с кодом его пререквизита (`prereq_code`) из таблицы `course_prerequisites` (если пререквизитов нет — всё равно оставьте курс через `LEFT JOIN`).",
+      "hint": "Сделайте два LEFT JOIN от courses c: к course_prerequisites cp, а затем к courses p по p.id = cp.prerequisite_id.",
+      "solutionSql": "SELECT c.code AS course_code, c.title AS course_title, p.code AS prereq_code FROM courses c LEFT JOIN course_prerequisites cp ON cp.course_id = c.id LEFT JOIN courses p ON p.id = cp.prerequisite_id;",
+      "checkType": "result_set",
+      "orderMatters": false,
+      "xp": 160
+    }
+  },
+  {
+    "id": "lesson-12-dialects",
+    "order": 12,
+    "module": "Оптимизация и архитектура",
+    "title": "12. Сравнение диалектов: SQLite, PostgreSQL, MySQL, MS SQL",
+    "level": "Продвинутый",
+    "dbId": "hr_company",
+    "durationMin": 10,
+    "markdownContent": "### Различия между популярными СУБД\n\nСтандарт ANSI SQL одинаков в основе, но каждая СУБД имеет свои особенности:\n- **Ограничение строк**: `LIMIT 5` (SQLite/PostgreSQL/MySQL) против `SELECT TOP 5` (MS SQL Server).\n- **Автоинкремент**: `INTEGER PRIMARY KEY AUTOINCREMENT` (SQLite), `SERIAL` / `GENERATED ALWAYS AS IDENTITY` (PostgreSQL), `AUTO_INCREMENT` (MySQL), `IDENTITY(1,1)` (MS SQL).\n- **Конкатенация строк**: `a || b` (SQLite/PostgreSQL), `CONCAT(a, b)` (MySQL/PG), `a + b` (MS SQL).\n\nПереключите **Диалект** в верхней панели на `MS SQL (T-SQL)` или `PostgreSQL` и запустите запрос с `TOP 3` или `::TEXT` — обёртка переведёт его в SQLite и покажет детали!",
+    "exampleSql": "-- Стандарт SQLite / PostgreSQL / MySQL:\nSELECT full_name, position FROM employees ORDER BY id LIMIT 3;\n-- Переключите диалект на MS SQL Server и замените LIMIT 3 на SELECT TOP 3!",
+    "task": {
+      "id": "task-12",
+      "prompt": "Выведите `3` первых сотрудников по возрастанию `id` (столбцы `full_name`, `hire_date`). Попробуйте выполнить это как в стиле SQLite (`LIMIT 3`), так и переключив диалект на `MS SQL` (`SELECT TOP 3 ...`).",
+      "hint": "SELECT full_name, hire_date FROM employees ORDER BY id ASC LIMIT 3; (или TOP 3 при выбранном диалекте MS SQL).",
+      "solutionSql": "SELECT full_name, hire_date FROM employees ORDER BY id ASC LIMIT 3;",
+      "checkType": "result_set",
+      "orderMatters": true,
+      "xp": 150
+    }
+  },
+  {
+    "id": "lesson-13-mongodb",
+    "order": 13,
+    "module": "Оптимизация и архитектура",
+    "title": "13. NoSQL и MongoDB: коллекции, find() и aggregate()",
+    "level": "Продвинутый",
+    "dbId": "ecommerce_shop",
+    "durationMin": 12,
+    "markdownContent": "### Реляционные БД против документных (MongoDB)\n\nВ MongoDB вместо жёстких таблиц и строк используются **коллекции** и **JSON/BSON-документы**. Вместо языка SQL применяется **MQL** (MongoDB Query Language):\n\n- `SELECT * FROM products WHERE price > 30000` → `db.products.find({ price: { $gt: 30000 } })`\n- Проекция столбцов → второй аргумент `find`: `{ title: 1, price: 1 }`\n- Сортировка и лимит → `.sort({ price: -1 }).limit(3)`\n- Группировка `GROUP BY` → конвейер `aggregate([{ $group: { _id: '$status', cnt: { $sum: 1 } } }])`\n\nВыберите диалект **MongoDB (MQL)** в панели сверху и выполняйте запросы прямо по коллекциям текущей базы!",
+    "exampleSql": "-- При выбранном диалекте MongoDB (MQL):\ndb.products.find({ price: { $gte: 30000 } }, { title: 1, price: 1 }).sort({ price: -1 });",
+    "task": {
+      "id": "task-13",
+      "prompt": "Переключите диалект вверху на **MongoDB (MQL)** и получите из коллекции `products` названия (`title`) и цены (`price`) 2 самых дорогих товаров, цена которых больше `10000` (`$gt`).",
+      "hint": "db.products.find({ price: { $gt: 10000 } }, { title: 1, price: 1 }).sort({ price: -1 }).limit(2)",
+      "solutionSql": "SELECT title, price FROM products WHERE price > 10000 ORDER BY price DESC LIMIT 2;",
+      "checkType": "result_set",
+      "orderMatters": true,
+      "xp": 170
+    }
+  }
+]

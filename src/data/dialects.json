@@ -1,0 +1,186 @@
+{
+  "profiles": [
+    {
+      "id": "sqlite",
+      "name": "SQLite 3",
+      "shortName": "SQLite",
+      "tagline": "Встраиваемая бессерверная СУБД в одном файле",
+      "architecture": "Библиотека внутри процесса приложения, файл .sqlite / :memory:, динамическая типизация с аффинностью.",
+      "strengths": [
+        "Нулевое администрирование, работает локально без сервера",
+        "Самая распространённая СУБД в мире (Windows/macOS/Android/браузеры)",
+        "Полная поддержка ACID, CTE, оконных функций и JSON1"
+      ],
+      "limitations": [
+        "Один активный писатель одновременно (даже в WAL-режиме)",
+        "Нет встроенного управления пользователями и ролями (GRANT/REVOKE)",
+        "Ограниченный ALTER TABLE (нельзя менять тип столбца напрямую)"
+      ],
+      "bestFor": "Локальные десктоп-программы под Windows, мобильные приложения, прототипирование, встроенные кеши и учебные стенды."
+    },
+    {
+      "id": "postgresql",
+      "name": "PostgreSQL",
+      "shortName": "PostgreSQL",
+      "tagline": "Продвинутая объектно-реляционная СУБД корпоративного класса",
+      "architecture": "Клиент-серверная архитектура (MVCC без блокировки читателей писателями), строгая типизация, расширения.",
+      "strengths": [
+        "Богатая система типов: JSONB, массивы, UUID, диапазоны, PostGIS",
+        "Мощный оптимизатор запросов, частичные и GIN/GiST-индексы",
+        "Строгое следование стандарту ANSI SQL и транзакционный DDL"
+      ],
+      "limitations": [
+        "Требует настройки и памяти на каждый клиентский процесс",
+        "Необходим регулярный VACUUM (автовакуум) для очистки MVCC-версий"
+      ],
+      "bestFor": "Высоконагруженные веб-сервисы, финтех, аналитика данных, геоинформационные системы."
+    },
+    {
+      "id": "mysql",
+      "name": "MySQL 8.0 / MariaDB",
+      "shortName": "MySQL",
+      "tagline": "Популярная быстрая серверная СУБД для веб-приложений",
+      "architecture": "Клиент-серверная с подключаемыми движками хранения (основной — InnoDB с MVCC и кластеризованным индексом).",
+      "strengths": [
+        "Очень быстрое чтение и простая репликация master-replica",
+        "Широкая экосистема хостингов, PHP/CMS и микросервисов",
+        "Полноценные оконные функции и CTE начиная с версии 8.0"
+      ],
+      "limitations": [
+        "DDL-операции (CREATE/ALTER) вызывают неявный COMMIT транзакции",
+        "Нет FULL OUTER JOIN «из коробки» (эмулируется через UNION)",
+        "Исторически мягкие проверки типов без строгого sql_mode"
+      ],
+      "bestFor": "Веб-порталы, e-commerce на LAMP/LEMP, SaaS-приложения с преобладанием чтения."
+    },
+    {
+      "id": "mssql",
+      "name": "Microsoft SQL Server (T-SQL)",
+      "shortName": "MS SQL",
+      "tagline": "Корпоративная СУБД экосистемы Microsoft Windows и .NET",
+      "architecture": "Глубокая интеграция с Windows Server, Active Directory, SSMS и мощным процедурным диалектом T-SQL.",
+      "strengths": [
+        "Удобная экосистема для Windows/.NET (SSMS, Profiler, AlwaysOn)",
+        "Продвинутый планировщик запросов и колоночные индексы (Columnstore)",
+        "Поддержка временных таблиц #temp, APPLY (CROSS/OUTER APPLY)"
+      ],
+      "limitations": [
+        "Коммерческое лицензирование (кроме Express/Developer редакций)",
+        "Синтаксис TOP вместо LIMIT и конкатенация через + требуют внимания при миграции"
+      ],
+      "bestFor": "Корпоративные ERP/CRM-системы на Windows, 1C/BI-хранилища, банковский и госсектор."
+    },
+    {
+      "id": "mongodb",
+      "name": "MongoDB (NoSQL)",
+      "shortName": "MongoDB",
+      "tagline": "Документно-ориентированная NoSQL СУБД без жёсткой схемы",
+      "architecture": "Хранение BSON-документов (JSON-подобных объектов) в коллекциях, встроенное шардирование и реплика-сеты, язык запросов MQL.",
+      "strengths": [
+        "Гибкая схема: документы в одной коллекции могут иметь разные поля",
+        "Естественное хранение вложенных объектов и массивов без лишних JOIN",
+        "Простое горизонтальное масштабирование (Sharding) для больших объёмов"
+      ],
+      "limitations": [
+        "Нет нативных реляционных JOIN (связи через $lookup медленнее SQL JOIN)",
+        "Дублирование данных при денормализации требует аккуратности при обновлениях",
+        "Многодокументные транзакции тяжелее, чем в классических SQL СУБД"
+      ],
+      "bestFor": "Каталоги товаров с разными атрибутами, логи, профили пользователей, ленты событий, быстрый старт микросервисов."
+    }
+  ],
+  "matrix": [
+    {
+      "category": "Модель данных",
+      "feature": "Единица хранения и выборка всех записей",
+      "sqlite": "Таблица: SELECT * FROM employees;",
+      "postgresql": "Таблица: SELECT * FROM employees;",
+      "mysql": "Таблица: SELECT * FROM employees;",
+      "mssql": "Таблица: SELECT * FROM employees;",
+      "mongodb": "Коллекция: db.employees.find({})",
+      "notes": "В MongoDB таблицы называются коллекциями, а строки — документами (BSON/JSON).",
+      "trySql": {
+        "sqlite": "SELECT * FROM employees LIMIT 5;",
+        "mongodb": "db.employees.find({}).limit(5)"
+      }
+    },
+    {
+      "category": "Ограничение выборки",
+      "feature": "Лимит строк (Top N) и сортировка",
+      "sqlite": "ORDER BY id DESC LIMIT 3",
+      "postgresql": "ORDER BY id DESC LIMIT 3",
+      "mysql": "ORDER BY id DESC LIMIT 3",
+      "mssql": "SELECT TOP 3 ... ORDER BY id DESC",
+      "mongodb": ".sort({ id: -1 }).limit(3)",
+      "notes": "В MongoDB направление сортировки задаётся числом: 1 (ASC) или -1 (DESC).",
+      "trySql": {
+        "sqlite": "SELECT full_name, position FROM employees ORDER BY id DESC LIMIT 3;",
+        "mssql": "SELECT TOP 3 full_name, position FROM employees ORDER BY id DESC;",
+        "mongodb": "db.employees.find({}, { full_name: 1, position: 1 }).sort({ id: -1 }).limit(3)"
+      }
+    },
+    {
+      "category": "Фильтрация",
+      "feature": "Условия сравнения и неравенства",
+      "sqlite": "WHERE department_id = 1 AND id > 2",
+      "postgresql": "WHERE department_id = 1 AND id > 2",
+      "mysql": "WHERE department_id = 1 AND id > 2",
+      "mssql": "WHERE department_id = 1 AND id > 2",
+      "mongodb": "{ department_id: 1, id: { $gt: 2 } }",
+      "notes": "В MQL используются операторы со знаком доллара: $gt, $gte, $lt, $lte, $ne, $in.",
+      "trySql": {
+        "sqlite": "SELECT full_name, position FROM employees WHERE department_id = 1 AND id > 2;",
+        "mongodb": "db.employees.find({ department_id: 1, id: { $gt: 2 } }, { full_name: 1, position: 1 })"
+      }
+    },
+    {
+      "category": "Группировка",
+      "feature": "Агрегация и подсчёт по группам",
+      "sqlite": "SELECT department_id, COUNT(*) FROM employees GROUP BY department_id",
+      "postgresql": "SELECT department_id, COUNT(*) FROM employees GROUP BY department_id",
+      "mysql": "SELECT department_id, COUNT(*) FROM employees GROUP BY department_id",
+      "mssql": "SELECT department_id, COUNT(*) FROM employees GROUP BY department_id",
+      "mongodb": "aggregate([{ $group: { _id: '$department_id', cnt: { $sum: 1 } } }])",
+      "notes": "Агрегационный конвейер MongoDB ($match → $group → $sort) напрямую соответствует WHERE → GROUP BY → ORDER BY.",
+      "trySql": {
+        "sqlite": "SELECT department_id, COUNT(*) AS cnt FROM employees GROUP BY department_id ORDER BY cnt DESC;",
+        "mongodb": "db.employees.aggregate([{ $group: { _id: '$department_id', cnt: { $sum: 1 } } }, { $sort: { cnt: -1 } }])"
+      }
+    },
+    {
+      "category": "Изменение данных",
+      "feature": "Обновление записей",
+      "sqlite": "UPDATE employees SET position = '...' WHERE id = 4",
+      "postgresql": "UPDATE employees SET position = '...' WHERE id = 4",
+      "mysql": "UPDATE employees SET position = '...' WHERE id = 4",
+      "mssql": "UPDATE employees SET position = '...' WHERE id = 4",
+      "mongodb": "db.employees.updateOne({ id: 4 }, { $set: { position: '...' } })",
+      "notes": "В MongoDB обновление полей выполняется через модификатор $set, чтобы не перезаписать документ целиком."
+    },
+    {
+      "category": "Ключи и типы",
+      "feature": "Первичный ключ / автоинкремент",
+      "sqlite": "INTEGER PRIMARY KEY AUTOINCREMENT",
+      "postgresql": "SERIAL / GENERATED ALWAYS AS IDENTITY",
+      "mysql": "INT AUTO_INCREMENT PRIMARY KEY",
+      "mssql": "INT IDENTITY(1,1) PRIMARY KEY",
+      "mongodb": "Автоматический ObjectId в поле _id",
+      "notes": "В MongoDB каждый документ автоматически получает уникальный идентификатор _id (12-байтный ObjectId)."
+    },
+    {
+      "category": "Интроспекция",
+      "feature": "Просмотр списка таблиц / коллекций",
+      "sqlite": "SELECT name FROM sqlite_master WHERE type='table';",
+      "postgresql": "\\dt или information_schema.tables",
+      "mysql": "SHOW TABLES;",
+      "mssql": "SELECT name FROM sys.tables;",
+      "mongodb": "show collections;",
+      "notes": "Вы можете выполнить show collections;, SHOW TABLES; или \\dt прямо в редакторе эмулятора!",
+      "trySql": {
+        "sqlite": "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';",
+        "mysql": "SHOW TABLES;",
+        "mongodb": "show collections;"
+      }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "SQL Studio",
+  "description": "Интерактивный локальный SQL-тренажёр и песочница для Windows на базе SQLite с визуализацией ER-диаграмм, JOIN и транзакций.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

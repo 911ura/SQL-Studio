@@ -1,0 +1,137 @@
+import { ExplainedError } from '../types/sql';
+
+export function explainSqlError(rawMessage: string): ExplainedError {
+  const msg = rawMessage.trim();
+  const lower = msg.toLowerCase();
+
+  if (lower.includes('no such table')) {
+    const match = msg.match(/no such table:\s*([^\s;]+)/i);
+    const tbl = match ? match[1] : 'указанная таблица';
+    return {
+      rawMessage: msg,
+      title: `Таблица «${tbl}» не найдена`,
+      whyWrong: `В текущей выбранной базе данных нет таблицы с именем «${tbl}». Возможно, допущена опечатка, неверно выбран регистр/пробел, либо сейчас открыта другая база данных.`,
+      howToFix: `Проверьте список таблиц в левой панели «Структура БД» или выполните SHOW TABLES; (в SQLite: SELECT name FROM sqlite_master WHERE type='table';).`,
+      example: `SELECT name FROM sqlite_master WHERE type = 'table';`,
+    };
+  }
+
+  if (lower.includes('no such column')) {
+    const match = msg.match(/no such column:\s*([^\s;]+)/i);
+    const col = match ? match[1] : 'указанный столбец';
+    return {
+      rawMessage: msg,
+      title: `Столбец «${col}» не существует`,
+      whyWrong: `В таблице(ах) из секции FROM/JOIN отсутствует столбец «${col}». Частая причина — двойные кавычки вместо одинарных для текстового значения (в SQL "текст" трактуется как имя столбца!).`,
+      howToFix: `Проверьте точное имя столбца в схеме слева. Если «${col}» — это текстовое значение для сравнения, используйте одинарные кавычки '${col}'.`,
+      example: `SELECT * FROM employees WHERE position = 'Разработчик'; -- одинарные кавычки!`,
+    };
+  }
+
+  if (lower.includes('ambiguous column name')) {
+    const match = msg.match(/ambiguous column name:\s*([^\s;]+)/i);
+    const col = match ? match[1] : 'id';
+    return {
+      rawMessage: msg,
+      title: `Неоднозначное имя столбца «${col}»`,
+      whyWrong: `В запросе с JOIN участвуют две или более таблиц, и у нескольких из них есть столбец «${col}» (например, id или name). СУБД не может угадать, из какой таблицы его брать.`,
+      howToFix: `Укажите префикс имени таблицы или её псевдонима перед столбцом: например, e.${col} или d.${col}.`,
+      example: `SELECT e.id, e.full_name, d.name\nFROM employees e\nJOIN departments d ON e.department_id = d.id;`,
+    };
+  }
+
+  if (lower.includes('unique constraint failed')) {
+    const match = msg.match(/UNIQUE constraint failed:\s*(.+)/i);
+    const field = match ? match[1] : 'поле';
+    return {
+      rawMessage: msg,
+      title: `Нарушение уникальности (${field})`,
+      whyWrong: `Вы пытаетесь вставить или изменить строку так, что значение в уникальном столбце (${field}) дублирует уже существующую запись. Первичные ключи (PRIMARY KEY) и поля UNIQUE запрещают повторы.`,
+      howToFix: `Используйте другое уникальное значение, опустите автоинкрементный id при INSERT или обновите существующую строку через UPDATE.`,
+    };
+  }
+
+  if (lower.includes('foreign key constraint failed')) {
+    return {
+      rawMessage: msg,
+      title: 'Нарушение внешнего ключа (FOREIGN KEY)',
+      whyWrong: `Операция нарушает ссылочную целостность: либо вы пытаетесь вставить ID родительской записи, которого не существует в связанной таблице, либо удаляете запись, на которую ссылаются дочерние строки.`,
+      howToFix: `Сначала убедитесь, что родительская запись с таким id существует. При удалении сначала удалите зависимые строки (или используйте ON DELETE CASCADE в схеме).`,
+    };
+  }
+
+  if (lower.includes('not null constraint failed')) {
+    const match = msg.match(/NOT NULL constraint failed:\s*(.+)/i);
+    const field = match ? match[1] : 'обязательное поле';
+    return {
+      rawMessage: msg,
+      title: `Обязательное поле не заполнено (${field})`,
+      whyWrong: `Столбец ${field} объявлен с ограничением NOT NULL, поэтому база данных запрещает сохранять в него пустое значение (NULL).`,
+      howToFix: `Передайте корректное значение для ${field} в списке столбцов INSERT или в SET при UPDATE.`,
+    };
+  }
+
+  if (lower.includes('check constraint failed')) {
+    return {
+      rawMessage: msg,
+      title: 'Нарушено правило проверки CHECK',
+      whyWrong: `Значение не прошло бизнес-ограничение таблицы (например, отрицательная цена/зарплата, рейтинг вне диапазона 1..5 или недопустимый статус).`,
+      howToFix: `Откройте DDL таблицы (или ER-диаграмму) и проверьте допустимые значения в условии CHECK (...).`,
+    };
+  }
+
+  if (lower.includes('misuse of aggregate')) {
+    return {
+      rawMessage: msg,
+      title: 'Некорректное использование агрегатной функции',
+      whyWrong: `Агрегатные функции (COUNT, SUM, AVG, MIN, MAX) нельзя вызывать внутри WHERE, потому что WHERE выполняется ДО группировки строк.`,
+      howToFix: `Перенесите условие с агрегатом в секцию HAVING (после GROUP BY), либо используйте подзапрос / CTE.`,
+      example: `SELECT city, COUNT(*) AS cnt\nFROM customers\nGROUP BY city\nHAVING COUNT(*) > 1;`,
+    };
+  }
+
+  if (lower.includes('cannot start a transaction within a transaction')) {
+    return {
+      rawMessage: msg,
+      title: 'Транзакция уже открыта',
+      whyWrong: `Вы вызвали BEGIN, пока предыдущая транзакция ещё не завершена. SQLite не поддерживает вложенные BEGIN (для вложенных точек отката используется SAVEPOINT).`,
+      howToFix: `Завершите текущую транзакцию кнопкой COMMIT или ROLLBACK (либо используйте SAVEPOINT sp1;).`,
+    };
+  }
+
+  if (lower.includes('cannot commit') || lower.includes('cannot rollback')) {
+    return {
+      rawMessage: msg,
+      title: 'Нет активной транзакции',
+      whyWrong: `Команда COMMIT или ROLLBACK возможна только после открытия транзакции через BEGIN. Сейчас все запросы выполняются в режиме автофиксации (autocommit).`,
+      howToFix: `Сначала выполните BEGIN TRANSACTION;, внесите изменения, и затем примените COMMIT; или отмените ROLLBACK;.`,
+    };
+  }
+
+  if (lower.includes('syntax error')) {
+    const near = msg.match(/near\s+"([^"]+)"/i);
+    const token = near ? near[1] : '';
+    return {
+      rawMessage: msg,
+      title: token ? `Синтаксическая ошибка рядом с «${token}»` : 'Синтаксическая ошибка в SQL-запросе',
+      whyWrong: `Парсер SQL не смог разобрать конструкцию${token ? ` возле «${token}»` : ''}. Частые причины: пропущенная запятая, незакрытая скобка/кавычка, неверный порядок ключевых слов (SELECT → FROM → WHERE → GROUP BY → HAVING → ORDER BY → LIMIT) или зарезервированное слово в качестве имени.`,
+      howToFix: `Проверьте запятые между столбцами, парность скобок и порядок секций запроса. Если используете синтаксис PostgreSQL/MySQL/MS SQL — проверьте выбранный диалект вверху.`,
+    };
+  }
+
+  if (lower.includes('incomplete input')) {
+    return {
+      rawMessage: msg,
+      title: 'Незавершённый SQL-запрос',
+      whyWrong: `Запрос обрывается до логического конца — вероятно, не закрыта строковая кавычка '...' или круглая скобка (...).`,
+      howToFix: `Проверьте, что все открытые кавычки и скобки закрыты.`,
+    };
+  }
+
+  return {
+    rawMessage: msg,
+    title: 'Ошибка выполнения SQL-запроса',
+    whyWrong: `СУБД SQLite отклонила запрос с сообщением: ${msg}`,
+    howToFix: `Проверьте имена таблиц и столбцов в левой панели, а также корректность выражений и типов данных.`,
+  };
+}

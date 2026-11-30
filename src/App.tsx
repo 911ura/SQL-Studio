@@ -28,6 +28,8 @@ import { ErDiagramView } from './components/ErDiagramView';
 import { GamificationModal, getDeveloperRank } from './components/GamificationModal';
 import { JoinVisualizerView } from './components/JoinVisualizerView';
 import { LessonPane } from './components/LessonPane';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { ResultsAndDiffView } from './components/ResultsAndDiffView';
 import { SqlEditor } from './components/SqlEditor';
 import { VisualQueryBuilder } from './components/VisualQueryBuilder';
@@ -594,6 +596,7 @@ export default function App() {
               </div>
             )}
           </div>
+          <PWAInstallButton />
         </div>
       </div>
 
@@ -1016,6 +1019,8 @@ export default function App() {
           {statusToast}
         </div>
       )}
+      {/* Offline Mode Indicator */}
+      <OfflineIndicator />
     </div>
   );
 }

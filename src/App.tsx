@@ -36,6 +36,7 @@ import { VisualQueryBuilder } from './components/VisualQueryBuilder';
 import { sqliteEngine } from './engine/sqliteEngine';
 import { checkLessonTask } from './engine/taskGrader';
 import {
+  DatabasePreset,
   DatabaseTableMeta,
   ExecutionOutcome,
   Lesson,
@@ -147,8 +148,11 @@ export default function App() {
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [statusToast, setStatusToast] = useState<string | null>(null);
 
-  const presets = useMemo(() => sqliteEngine.getPresets(), []);
-  const activePreset = useMemo(() => sqliteEngine.getPreset(activeDbId), [activeDbId]);
+  const [presets, setPresets] = useState<DatabasePreset[]>(() => sqliteEngine.getPresets());
+  const activePreset = useMemo(
+    () => sqliteEngine.getPreset(activeDbId),
+    [activeDbId, presets]
+  );
   const activeTab = useMemo(
     () => tabs.find((t) => t.id === activeTabId) ?? tabs[0],
     [tabs, activeTabId]
@@ -182,11 +186,14 @@ export default function App() {
     }, 3000);
   }, []);
 
-  const refreshSchema = useCallback(async () => {
-    const meta = await sqliteEngine.getSchema(activeDbId);
+  const refreshSchema = useCallback(async (overrideDbId?: string) => {
+    const currentDbId = overrideDbId ?? sqliteEngine.getActiveDbId();
+    setPresets(sqliteEngine.getPresets());
+    setActiveDbId(currentDbId);
+    const meta = await sqliteEngine.getSchema(currentDbId);
     setSchema(meta);
-    setInTransaction(sqliteEngine.isInTransaction(activeDbId));
-  }, [activeDbId]);
+    setInTransaction(sqliteEngine.isInTransaction(currentDbId));
+  }, []);
 
   // Boot SQLite WASM Engine
   useEffect(() => {
@@ -271,7 +278,8 @@ export default function App() {
       const res = await sqliteEngine.execute(sqlToRun, dialect, explainOnly);
       setOutcome(res);
       setInTransaction(res.inTransaction);
-      await refreshSchema();
+      const nextDbId = sqliteEngine.getActiveDbId();
+      await refreshSchema(nextDbId);
 
       if (explainOnly) {
         setOutputTab('explain');

@@ -30,6 +30,7 @@ export async function getSqlJs(): Promise<SqlJsStatic> {
 export class SqliteEngine {
   private SQL: SqlJsStatic | null = null;
   private dbs: Map<string, Database> = new Map();
+  private customPresets: DatabasePreset[] = [];
   private transactionDepth: Map<string, boolean> = new Map();
   private activeDbId: string = PRESETS[0].id;
 
@@ -39,7 +40,7 @@ export class SqliteEngine {
   }
 
   getPresets(): DatabasePreset[] {
-    return PRESETS;
+    return [...PRESETS, ...this.customPresets];
   }
 
   getActiveDbId(): string {
@@ -47,7 +48,11 @@ export class SqliteEngine {
   }
 
   getPreset(dbId: string): DatabasePreset {
-    return PRESETS.find((d) => d.id === dbId) ?? PRESETS[0];
+    return (
+      PRESETS.find((d) => d.id === dbId) ??
+      this.customPresets.find((d) => d.id === dbId) ??
+      PRESETS[0]
+    );
   }
 
   isInTransaction(dbId: string = this.activeDbId): boolean {
@@ -79,11 +84,111 @@ export class SqliteEngine {
     const preset = this.getPreset(dbId);
     const db = new this.SQL.Database();
     db.run('PRAGMA foreign_keys = ON;');
-    db.run(preset.schemaSql);
-    db.run(preset.seedSql);
+    if (preset.schemaSql) db.run(preset.schemaSql);
+    if (preset.seedSql) db.run(preset.seedSql);
     this.dbs.set(dbId, db);
     this.transactionDepth.set(dbId, false);
     return db;
+  }
+
+  private findDatabaseByNameOrId(rawName: string): DatabasePreset | undefined {
+    const clean = rawName.replace(/^[`"\[]|[`"\]]$/g, '').trim();
+    const lower = clean.toLowerCase();
+    return this.getPresets().find(
+      (p) => p.id.toLowerCase() === lower || p.name.toLowerCase() === lower
+    );
+  }
+
+  private async createCustomDatabase(rawName: string, ifNotExists: boolean): Promise<{ preset: DatabasePreset; created: boolean }> {
+    if (!this.SQL) {
+      this.SQL = await getSqlJs();
+    }
+    const clean = rawName.replace(/^[`"\[]|[`"\]]$/g, '').trim();
+    const existing = this.findDatabaseByNameOrId(clean);
+    if (existing) {
+      if (!ifNotExists) {
+        throw new Error(`database "${clean}" already exists`);
+      }
+      await this.switchDatabase(existing.id);
+      return { preset: existing, created: false };
+    }
+
+    const preset: DatabasePreset = {
+      id: clean,
+      name: clean,
+      subtitle: 'Пользовательская БД',
+      difficulty: 'Базовый',
+      normalizationLevel: 'Пользовательская схема',
+      description: `База данных «${clean}», созданная через CREATE DATABASE.`,
+      schemaSql: '',
+      seedSql: '',
+      sampleQueries: [
+        {
+          title: 'Список таблиц в этой базе',
+          sql: "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';",
+        },
+      ],
+    };
+
+    const db = new this.SQL.Database();
+    db.run('PRAGMA foreign_keys = ON;');
+    this.customPresets.push(preset);
+    this.dbs.set(preset.id, db);
+    this.transactionDepth.set(preset.id, false);
+    this.activeDbId = preset.id;
+    return { preset, created: true };
+  }
+
+  private async dropCustomDatabase(rawName: string, ifExists: boolean): Promise<boolean> {
+    const clean = rawName.replace(/^[`"\[]|[`"\]]$/g, '').trim();
+    const builtIn = PRESETS.find(
+      (p) => p.id.toLowerCase() === clean.toLowerCase() || p.name.toLowerCase() === clean.toLowerCase()
+    );
+    if (builtIn) {
+      throw new Error(`Cannot drop built-in preset database "${clean}"`);
+    }
+    const idx = this.customPresets.findIndex(
+      (p) => p.id.toLowerCase() === clean.toLowerCase() || p.name.toLowerCase() === clean.toLowerCase()
+    );
+    if (idx === -1) {
+      if (ifExists) return false;
+      throw new Error(`unknown database "${clean}"`);
+    }
+    const removed = this.customPresets[idx];
+    this.customPresets.splice(idx, 1);
+    const db = this.dbs.get(removed.id);
+    if (db) {
+      db.close();
+      this.dbs.delete(removed.id);
+    }
+    this.transactionDepth.delete(removed.id);
+    if (this.activeDbId === removed.id) {
+      await this.switchDatabase(PRESETS[0].id);
+    }
+    return true;
+  }
+
+  private async listDatabasesResult(): Promise<QueryResultSet> {
+    const rows: (string | number | null)[][] = [];
+    for (const p of this.getPresets()) {
+      const db = await this.ensureDbLoaded(p.id);
+      const cntRes = db.exec(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';"
+      );
+      const tblCount = cntRes.length && cntRes[0].values.length ? Number(cntRes[0].values[0][0]) : 0;
+      const isCustom = this.customPresets.some((c) => c.id === p.id);
+      rows.push([
+        p.id,
+        p.name,
+        tblCount,
+        isCustom ? 'Пользовательская' : 'Учебная',
+        p.id === this.activeDbId ? 'Активна' : '',
+      ]);
+    }
+    return {
+      columns: ['database_id', 'name', 'tables_count', 'origin', 'status'],
+      values: rows,
+    };
   }
 
   async exportBytes(dbId: string = this.activeDbId): Promise<Uint8Array> {
@@ -175,6 +280,10 @@ export class SqliteEngine {
       };
     }
 
+    if (dialect !== 'sqlite' && !explainOnly && hasDatabaseMetaCommand(trimmed)) {
+      return this.executeWithDatabaseCommands(trimmed, dialect);
+    }
+
     const { sql, notes } = transpileSqlForDialect(trimmed, dialect);
 
     if (explainOnly) {
@@ -255,7 +364,129 @@ export class SqliteEngine {
         inTransaction: this.isInTransaction(),
         diffs: [],
         explainPlan: [],
-        error: explainSqlError(rawMsg),
+        error: explainSqlError(rawMsg, sql),
+      };
+    }
+  }
+
+  private async executeWithDatabaseCommands(rawSql: string, dialect: SqlDialect): Promise<ExecutionOutcome> {
+    const start = performance.now();
+    const statements = splitSqlStatements(rawSql);
+    const notes: string[] = [];
+    const results: QueryResultSet[] = [];
+    let totalRowsAffected = 0;
+    const executedParts: string[] = [];
+
+    try {
+      for (const stmt of statements) {
+        const cleanStmt = stmt.replace(/--.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').trim();
+        if (!cleanStmt) continue;
+
+        // 1. CREATE DATABASE [IF NOT EXISTS] name
+        const createDbMatch = cleanStmt.match(
+          /^CREATE\s+(?:DATABASE|SCHEMA)\s+(IF\s+NOT\s+EXISTS\s+)?([`"\[]?[a-zA-Z0-9_.-]+[`"\]]?)(?:\s+.*)?$/i
+        );
+        if (createDbMatch) {
+          const ifNotExists = Boolean(createDbMatch[1]);
+          const dbName = createDbMatch[2];
+          const { preset, created } = await this.createCustomDatabase(dbName, ifNotExists);
+          executedParts.push(stmt);
+          notes.push(
+            created
+              ? `Создана и выбрана новая база данных «${preset.name}» (эмуляция ${dialect.toUpperCase()} поверх SQLite).`
+              : `База данных «${preset.name}» уже существует — выполнено переключение на неё.`
+          );
+          continue;
+        }
+
+        // 2. USE db / \c db
+        const useDbMatch = cleanStmt.match(
+          /^(?:USE|\\c)\s+([`"\[]?[a-zA-Z0-9_.-]+[`"\]]?)\s*$/i
+        );
+        if (useDbMatch) {
+          const targetName = useDbMatch[1].replace(/^[`"\[]|[`"\]]$/g, '');
+          const found = this.findDatabaseByNameOrId(targetName);
+          if (!found) {
+            if (dialect === 'mongodb') {
+              const { preset } = await this.createCustomDatabase(targetName, true);
+              notes.push(`Создана и выбрана база MongoDB «${preset.name}».`);
+            } else {
+              throw new Error(`unknown database "${targetName}"`);
+            }
+          } else {
+            await this.switchDatabase(found.id);
+            notes.push(`Активная база переключена на «${found.name}».`);
+          }
+          executedParts.push(stmt);
+          continue;
+        }
+
+        // 3. DROP DATABASE [IF EXISTS] name
+        const dropDbMatch = cleanStmt.match(
+          /^DROP\s+(?:DATABASE|SCHEMA)\s+(IF\s+EXISTS\s+)?([`"\[]?[a-zA-Z0-9_.-]+[`"\]]?)\s*$/i
+        );
+        if (dropDbMatch) {
+          const ifExists = Boolean(dropDbMatch[1]);
+          const dbName = dropDbMatch[2];
+          const removed = await this.dropCustomDatabase(dbName, ifExists);
+          executedParts.push(stmt);
+          notes.push(
+            removed
+              ? `База данных «${dbName.replace(/^[`"\[]|[`"\]]$/g, '')}» удалена.`
+              : `База данных «${dbName.replace(/^[`"\[]|[`"\]]$/g, '')}» не найдена (IF EXISTS).`
+          );
+          continue;
+        }
+
+        // 4. SHOW DATABASES / \l / show dbs
+        if (
+          /^SHOW\s+(?:DATABASES|SCHEMAS)\s*$/i.test(cleanStmt) ||
+          /^\\l\s*$/i.test(cleanStmt) ||
+          /^show\s+dbs\s*$/i.test(cleanStmt)
+        ) {
+          results.push(await this.listDatabasesResult());
+          executedParts.push(stmt);
+          notes.push('Показан список всех доступных баз данных.');
+          continue;
+        }
+
+        // 5. Regular SQL/MQL statement against the currently active database
+        const subOutcome = await this.execute(stmt, dialect, false);
+        if (!subOutcome.ok) {
+          return subOutcome;
+        }
+        executedParts.push(subOutcome.executedSql);
+        notes.push(...subOutcome.transpilationNotes);
+        results.push(...subOutcome.results);
+        totalRowsAffected += subOutcome.rowsAffected;
+      }
+
+      const durationMs = Number((performance.now() - start).toFixed(2));
+      return {
+        ok: true,
+        executedSql: executedParts.join(';\n'),
+        transpilationNotes: notes,
+        results,
+        rowsAffected: totalRowsAffected,
+        durationMs,
+        inTransaction: this.isInTransaction(),
+        diffs: [],
+        explainPlan: [],
+      };
+    } catch (err) {
+      const durationMs = Number((performance.now() - start).toFixed(2));
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        executedSql: rawSql,
+        transpilationNotes: notes,
+        results: [],
+        rowsAffected: 0,
+        durationMs,
+        inTransaction: this.isInTransaction(),
+        diffs: [],
+        explainPlan: [],
+        error: explainSqlError(rawMsg, rawSql),
       };
     }
   }
@@ -301,7 +532,7 @@ export class SqliteEngine {
         inTransaction: this.isInTransaction(),
         diffs: [],
         explainPlan: [],
-        error: explainSqlError(rawMsg),
+        error: explainSqlError(rawMsg, targetStmt),
       };
     }
   }
@@ -563,6 +794,75 @@ function computeTableDiff(
   }
 
   return { tableName, added, removed, modified };
+}
+
+export function hasDatabaseMetaCommand(sql: string): boolean {
+  const cleaned = sql.replace(/--.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  return (
+    /\b(?:CREATE|DROP)\s+(?:DATABASE|SCHEMA)\b/i.test(cleaned) ||
+    /(?:^|;)\s*(?:USE|\\c)\s+[`"\[]?[a-zA-Z0-9_.-]+/i.test(cleaned) ||
+    /(?:^|;)\s*(?:SHOW\s+(?:DATABASES|SCHEMAS)|\\l|show\s+dbs)\s*(?:;|$)/i.test(cleaned)
+  );
+}
+
+function splitSqlStatements(input: string): string[] {
+  const res: string[] = [];
+  let cur = '';
+  let quote: string | null = null;
+  let inLineComment = false;
+  let inBlockComment = false;
+
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    const next = input[i + 1];
+
+    if (inLineComment) {
+      cur += ch;
+      if (ch === '\n') inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      cur += ch;
+      if (ch === '*' && next === '/') {
+        cur += '/';
+        i++;
+        inBlockComment = false;
+      }
+      continue;
+    }
+    if (quote) {
+      cur += ch;
+      if (ch === '\\' && i + 1 < input.length) {
+        cur += input[++i];
+      } else if (ch === quote) {
+        if (quote === "'" && next === "'") {
+          cur += "'";
+          i++;
+        } else {
+          quote = null;
+        }
+      }
+      continue;
+    }
+
+    if (ch === '-' && next === '-') {
+      inLineComment = true;
+      cur += ch;
+    } else if (ch === '/' && next === '*') {
+      inBlockComment = true;
+      cur += ch;
+    } else if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch;
+      cur += ch;
+    } else if (ch === ';') {
+      if (cur.trim()) res.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.trim()) res.push(cur.trim());
+  return res;
 }
 
 export const sqliteEngine = new SqliteEngine();

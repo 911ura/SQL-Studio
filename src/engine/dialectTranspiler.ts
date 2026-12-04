@@ -93,8 +93,8 @@ export function transpileSqlForDialect(rawSql: string, dialect: SqlDialect): Tra
       });
       notes.push('Оператор приведения типов ::TYPE (PostgreSQL) → CAST(... AS ...).');
     }
-    if (/\bSERIAL\s+PRIMARY\s+KEY\b/i.test(sql)) {
-      sql = sql.replace(/\bSERIAL\s+PRIMARY\s+KEY\b/gi, 'INTEGER PRIMARY KEY AUTOINCREMENT');
+    if (/\b(?:BIG)?SERIAL\s+PRIMARY\s+KEY\b/i.test(sql)) {
+      sql = sql.replace(/\b(?:BIG)?SERIAL\s+PRIMARY\s+KEY\b/gi, 'INTEGER PRIMARY KEY AUTOINCREMENT');
       notes.push('SERIAL PRIMARY KEY (PostgreSQL) → INTEGER PRIMARY KEY AUTOINCREMENT.');
     }
   }
@@ -102,10 +102,21 @@ export function transpileSqlForDialect(rawSql: string, dialect: SqlDialect): Tra
   // MySQL specifics
   if (dialect === 'mysql') {
     if (/\bAUTO_INCREMENT\b/i.test(sql)) {
-      sql = sql.replace(/\bINT(?:EGER)?\s+PRIMARY\s+KEY\s+AUTO_INCREMENT\b/gi, 'INTEGER PRIMARY KEY AUTOINCREMENT');
-      sql = sql.replace(/\bINT(?:EGER)?\s+AUTO_INCREMENT\s+PRIMARY\s+KEY\b/gi, 'INTEGER PRIMARY KEY AUTOINCREMENT');
-      sql = sql.replace(/\bAUTO_INCREMENT\b/gi, 'AUTOINCREMENT');
-      notes.push('AUTO_INCREMENT (MySQL) → INTEGER PRIMARY KEY AUTOINCREMENT.');
+      sql = sql.replace(/\b(?:BIG|SMALL|TINY|MEDIUM)?INT(?:EGER)?(?:\(\d+\))?\s+(?:UNSIGNED\s+)?(?:NOT\s+NULL\s+)?PRIMARY\s+KEY\s+AUTO_INCREMENT\b/gi, 'INTEGER PRIMARY KEY AUTOINCREMENT');
+      sql = sql.replace(/\b(?:BIG|SMALL|TINY|MEDIUM)?INT(?:EGER)?(?:\(\d+\))?\s+(?:UNSIGNED\s+)?(?:NOT\s+NULL\s+)?AUTO_INCREMENT\s+PRIMARY\s+KEY\b/gi, 'INTEGER PRIMARY KEY AUTOINCREMENT');
+      sql = sql.replace(/\bAUTO_INCREMENT\b/gi, '');
+      notes.push('AUTO_INCREMENT (MySQL) адаптировано для SQLite.');
+    }
+    if (/\bUNSIGNED\b/i.test(sql)) {
+      sql = sql.replace(/\bUNSIGNED\b/gi, '');
+      notes.push('Модификатор UNSIGNED (MySQL) опущен для SQLite.');
+    }
+    if (/\b(?:ENGINE\s*=|DEFAULT\s+CHARSET\s*=|CHARSET\s*=|COLLATE\s*=)/i.test(sql)) {
+      sql = sql
+        .replace(/\bENGINE\s*=\s*[a-zA-Z0-9_]+/gi, '')
+        .replace(/\b(?:DEFAULT\s+)?(?:CHARACTER\s+SET|CHARSET)\s*=?\s*[a-zA-Z0-9_]+/gi, '')
+        .replace(/\bCOLLATE\s*=?\s*[a-zA-Z0-9_]+/gi, '');
+      notes.push('Параметры таблицы MySQL (ENGINE / CHARSET / COLLATE) адаптированы для SQLite.');
     }
     if (/\bGROUP_CONCAT\s*\([^)]+\bSEPARATOR\b/i.test(sql)) {
       sql = sql.replace(/\bGROUP_CONCAT\s*\(([^)]+?)\s+SEPARATOR\s+('[^']*')\s*\)/gi, 'GROUP_CONCAT($1, $2)');

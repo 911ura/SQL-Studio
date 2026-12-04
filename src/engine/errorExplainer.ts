@@ -1,8 +1,48 @@
 import { ExplainedError } from '../types/sql';
 
-export function explainSqlError(rawMessage: string): ExplainedError {
+export function explainSqlError(rawMessage: string, sql = ''): ExplainedError {
   const msg = rawMessage.trim();
   const lower = msg.toLowerCase();
+  const sqlClean = sql.replace(/--.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').trim();
+
+  if (/\b(?:CREATE|DROP)\s+DATABASE\b/i.test(sqlClean) || /^\s*USE\s+[a-zA-Z_]/i.test(sqlClean)) {
+    return {
+      rawMessage: msg,
+      title: 'Команда CREATE DATABASE / USE не поддерживается в SQLite',
+      whyWrong:
+        'В диалекте SQLite вся база данных уже открыта как единый файл — отдельных серверных баз внутри неё нет. Команды CREATE DATABASE / USE работают в серверных СУБД (переключите диалект вверху на MySQL, PostgreSQL или MS SQL, если хотите эмулировать создание новой БД).',
+      howToFix:
+        'Для создания новой таблицы в текущей базе SQLite используйте CREATE TABLE имя_таблицы (...), либо выберите диалект MySQL / PostgreSQL в верхней панели.',
+      example: `CREATE TABLE my_first_table (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  title TEXT NOT NULL,\n  created_at TEXT DEFAULT CURRENT_TIMESTAMP\n);`,
+    };
+  }
+
+  if (lower.includes('database') && lower.includes('already exists')) {
+    return {
+      rawMessage: msg,
+      title: 'База данных уже существует',
+      whyWrong: `База данных с таким именем уже создана (${msg}).`,
+      howToFix: 'Используйте CREATE DATABASE IF NOT EXISTS имя_бд; или переключитесь на неё командой USE имя_бд;.',
+    };
+  }
+
+  if (lower.includes('unknown database')) {
+    return {
+      rawMessage: msg,
+      title: 'База данных не найдена',
+      whyWrong: `Указанная база данных не существует (${msg}).`,
+      howToFix: 'Выполните SHOW DATABASES; для просмотра доступных баз или создайте её через CREATE DATABASE имя_бд;.',
+    };
+  }
+
+  if (lower.includes('cannot drop built-in')) {
+    return {
+      rawMessage: msg,
+      title: 'Встроенную учебную базу нельзя удалить',
+      whyWrong: 'Учебные базы курса защищены от удаления командой DROP DATABASE.',
+      howToFix: 'Если вы хотите очистить внесённые изменения в учебной базе, нажмите кнопку «Сброс БД» на верхней панели.',
+    };
+  }
 
   if (lower.includes('no such table')) {
     const match = msg.match(/no such table:\s*([^\s;]+)/i);

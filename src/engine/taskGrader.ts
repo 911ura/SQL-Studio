@@ -38,7 +38,11 @@ export async function checkLessonTask(
     try {
       userExec = userDb.exec(translatedUserSql);
     } catch (err) {
-      const explained = explainSqlError(err instanceof Error ? err.message : String(err));
+      const explained = explainSqlError(
+        err instanceof Error ? err.message : String(err),
+        translatedUserSql,
+        dialect
+      );
       return {
         passed: false,
         message: explained.title,

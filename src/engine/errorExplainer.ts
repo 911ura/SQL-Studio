@@ -1,11 +1,19 @@
-import { ExplainedError } from '../types/sql';
+import { ExplainedError, SqlDialect } from '../types/sql';
 
-export function explainSqlError(rawMessage: string, sql = ''): ExplainedError {
+export function explainSqlError(
+  rawMessage: string,
+  sql = '',
+  dialect: SqlDialect = 'sqlite'
+): ExplainedError {
   const msg = rawMessage.trim();
   const lower = msg.toLowerCase();
   const sqlClean = sql.replace(/--.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').trim();
 
-  if (/\b(?:CREATE|DROP)\s+DATABASE\b/i.test(sqlClean) || /^\s*USE\s+[a-zA-Z_]/i.test(sqlClean)) {
+  if (
+    dialect === 'sqlite' &&
+    ((lower.includes('near "database"') && /\b(?:CREATE|DROP)\s+DATABASE\b/i.test(sqlClean)) ||
+      (lower.includes('near "use"') && /(?:^|;)\s*USE\s+\S+/i.test(sqlClean)))
+  ) {
     return {
       rawMessage: msg,
       title: 'Команда CREATE DATABASE / USE не поддерживается в SQLite',
@@ -14,6 +22,22 @@ export function explainSqlError(rawMessage: string, sql = ''): ExplainedError {
       howToFix:
         'Для создания новой таблицы в текущей базе SQLite используйте CREATE TABLE имя_таблицы (...), либо выберите диалект MySQL / PostgreSQL в верхней панели.',
       example: `CREATE TABLE my_first_table (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  title TEXT NOT NULL,\n  created_at TEXT DEFAULT CURRENT_TIMESTAMP\n);`,
+    };
+  }
+
+  if (
+    dialect !== 'sqlite' &&
+    ((lower.includes('near "database"') && /\b(?:CREATE|DROP)\s+DATABASE\b/i.test(sqlClean)) ||
+      (lower.includes('near "use"') && /(?:^|;)\s*USE\b/i.test(sqlClean)))
+  ) {
+    return {
+      rawMessage: msg,
+      title: 'Некорректный синтаксис команды управления базой данных',
+      whyWrong:
+        'В команде CREATE DATABASE / DROP DATABASE / USE не указано корректное имя базы данных или присутствуют лишние символы.',
+      howToFix:
+        'Укажите имя базы данных сразу после ключевого слова, например CREATE DATABASE my_db; или USE my_db;.',
+      example: `CREATE DATABASE my_db;\nUSE my_db;`,
     };
   }
 
@@ -41,6 +65,42 @@ export function explainSqlError(rawMessage: string, sql = ''): ExplainedError {
       title: 'Встроенную учебную базу нельзя удалить',
       whyWrong: 'Учебные базы курса защищены от удаления командой DROP DATABASE.',
       howToFix: 'Если вы хотите очистить внесённые изменения в учебной базе, нажмите кнопку «Сброс БД» на верхней панели.',
+    };
+  }
+
+  if (lower.includes('already exists') && lower.includes('table')) {
+    const match = msg.match(/table\s+([^\s;]+)\s+already exists/i);
+    const tbl = match ? match[1] : 'таблица';
+    return {
+      rawMessage: msg,
+      title: `Таблица «${tbl}» уже существует`,
+      whyWrong: `В текущей базе данных уже есть таблица с таким именем (${tbl}).`,
+      howToFix: `Используйте CREATE TABLE IF NOT EXISTS ${tbl} (...) или выберите другое имя (либо удалите старую через DROP TABLE ${tbl};).`,
+    };
+  }
+
+  const createTableNoColsMatch = sqlClean.match(
+    /(?:^|;)\s*CREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([^\s(;]+)\s*(?:;|$)/i
+  );
+  if ((lower.includes('syntax error') || lower.includes('incomplete input')) && createTableNoColsMatch) {
+    const tblName = createTableNoColsMatch[1];
+    const exampleDdl =
+      dialect === 'mysql'
+        ? `CREATE TABLE ${tblName} (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  name VARCHAR(100) NOT NULL,\n  position VARCHAR(100)\n);`
+        : dialect === 'postgresql'
+          ? `CREATE TABLE ${tblName} (\n  id SERIAL PRIMARY KEY,\n  name TEXT NOT NULL,\n  position TEXT\n);`
+          : dialect === 'mssql'
+            ? `CREATE TABLE ${tblName} (\n  id INT IDENTITY(1,1) PRIMARY KEY,\n  name NVARCHAR(100) NOT NULL,\n  position NVARCHAR(100)\n);`
+            : `CREATE TABLE ${tblName} (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL,\n  position TEXT\n);`;
+
+    return {
+      rawMessage: msg,
+      title: 'В команде CREATE TABLE не указаны столбцы',
+      whyWrong:
+        `Вы указали только имя таблицы «${tblName}», но в SQL нельзя создать таблицу совсем без столбцов — обязательно нужно описать хотя бы один столбец и его тип в круглых скобках (...).`,
+      howToFix:
+        'Добавьте список столбцов с типами данных в круглых скобках после имени таблицы.',
+      example: exampleDdl,
     };
   }
 
@@ -168,10 +228,21 @@ export function explainSqlError(rawMessage: string, sql = ''): ExplainedError {
     };
   }
 
+  const dialectLabel =
+    dialect === 'mysql'
+      ? 'эмулятор MySQL'
+      : dialect === 'postgresql'
+        ? 'эмулятор PostgreSQL'
+        : dialect === 'mssql'
+          ? 'эмулятор MS SQL'
+          : dialect === 'mongodb'
+            ? 'эмулятор MongoDB'
+            : 'СУБД SQLite';
+
   return {
     rawMessage: msg,
     title: 'Ошибка выполнения SQL-запроса',
-    whyWrong: `СУБД SQLite отклонила запрос с сообщением: ${msg}`,
+    whyWrong: `${dialectLabel} отклонил запрос с сообщением: ${msg}`,
     howToFix: `Проверьте имена таблиц и столбцов в левой панели, а также корректность выражений и типов данных.`,
   };
 }

@@ -41,10 +41,11 @@ export function transpileSqlForDialect(rawSql: string, dialect: SqlDialect): Tra
     return { sql, notes };
   }
 
-  const descMatch = sql.match(/^\s*(?:DESCRIBE|DESC)\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*;?\s*$/i);
+  const descMatch = sql.match(/^\s*(?:DESCRIBE|DESC)\s+(?:`([^`]+)`|"([^"]+)"|([^\s;]+))\s*;?\s*$/i);
   if (descMatch) {
-    sql = `PRAGMA table_info(${descMatch[1]});`;
-    notes.push(`DESCRIBE ${descMatch[1]} → PRAGMA table_info(${descMatch[1]}).`);
+    const tbl = (descMatch[1] || descMatch[2] || descMatch[3]).replace(/"/g, '""');
+    sql = `PRAGMA table_info("${tbl}");`;
+    notes.push(`DESCRIBE ${tbl} → PRAGMA table_info("${tbl}").`);
     return { sql, notes };
   }
 

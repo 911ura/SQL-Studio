@@ -256,7 +256,12 @@ export class SqliteEngine {
     return metas;
   }
 
-  async execute(rawSql: string, dialect: SqlDialect, explainOnly = false): Promise<ExecutionOutcome> {
+  async execute(
+    rawSql: string,
+    dialect: SqlDialect,
+    explainOnly = false,
+    allowDbMeta = true
+  ): Promise<ExecutionOutcome> {
     const db = await this.ensureDbLoaded(this.activeDbId);
     const trimmed = rawSql.trim();
 
@@ -280,14 +285,14 @@ export class SqliteEngine {
       };
     }
 
-    if (dialect !== 'sqlite' && !explainOnly && hasDatabaseMetaCommand(trimmed)) {
+    if (allowDbMeta && dialect !== 'sqlite' && !explainOnly && hasDatabaseMetaCommand(trimmed)) {
       return this.executeWithDatabaseCommands(trimmed, dialect);
     }
 
     const { sql, notes } = transpileSqlForDialect(trimmed, dialect);
 
     if (explainOnly) {
-      return this.runExplain(db, sql, notes);
+      return this.runExplain(db, sql, notes, dialect);
     }
 
     // Identify candidate DML tables to snapshot BEFORE execution
@@ -319,10 +324,16 @@ export class SqliteEngine {
 
       // Compute Before / After Diff for DML tables
       const diffs: TableRowDiff[] = [];
-      for (const [tbl, beforeSnap] of beforeSnapshots.entries()) {
+      for (const tbl of dmlTables) {
         const afterSnap = this.captureTableSnapshot(db, tbl);
         if (afterSnap) {
-          const diff = computeTableDiff(tbl, beforeSnap.pkCols, beforeSnap.rows, afterSnap.rows);
+          const beforeSnap = beforeSnapshots.get(tbl);
+          const diff = computeTableDiff(
+            tbl,
+            beforeSnap ? beforeSnap.pkCols : afterSnap.pkCols,
+            beforeSnap ? beforeSnap.rows : [],
+            afterSnap.rows
+          );
           if (diff.added.length > 0 || diff.removed.length > 0 || diff.modified.length > 0) {
             diffs.push(diff);
           }
@@ -364,7 +375,7 @@ export class SqliteEngine {
         inTransaction: this.isInTransaction(),
         diffs: [],
         explainPlan: [],
-        error: explainSqlError(rawMsg, sql),
+        error: explainSqlError(rawMsg, sql, dialect),
       };
     }
   }
@@ -374,6 +385,8 @@ export class SqliteEngine {
     const statements = splitSqlStatements(rawSql);
     const notes: string[] = [];
     const results: QueryResultSet[] = [];
+    const diffs: TableRowDiff[] = [];
+    let explainPlan: ExplainStep[] = [];
     let totalRowsAffected = 0;
     const executedParts: string[] = [];
 
@@ -384,7 +397,7 @@ export class SqliteEngine {
 
         // 1. CREATE DATABASE [IF NOT EXISTS] name
         const createDbMatch = cleanStmt.match(
-          /^CREATE\s+(?:DATABASE|SCHEMA)\s+(IF\s+NOT\s+EXISTS\s+)?([`"\[]?[a-zA-Z0-9_.-]+[`"\]]?)(?:\s+.*)?$/i
+          /^CREATE\s+(?:DATABASE|SCHEMA)\s+(IF\s+NOT\s+EXISTS\s+)?(`[^`]+`|"[^"]+"|\[[^\]]+\]|[^\s;()]+)(?:\s+.*)?$/i
         );
         if (createDbMatch) {
           const ifNotExists = Boolean(createDbMatch[1]);
@@ -401,7 +414,7 @@ export class SqliteEngine {
 
         // 2. USE db / \c db
         const useDbMatch = cleanStmt.match(
-          /^(?:USE|\\c)\s+([`"\[]?[a-zA-Z0-9_.-]+[`"\]]?)\s*$/i
+          /^(?:USE|\\c)\s+(`[^`]+`|"[^"]+"|\[[^\]]+\]|[^\s;()]+)\s*$/i
         );
         if (useDbMatch) {
           const targetName = useDbMatch[1].replace(/^[`"\[]|[`"\]]$/g, '');
@@ -423,7 +436,7 @@ export class SqliteEngine {
 
         // 3. DROP DATABASE [IF EXISTS] name
         const dropDbMatch = cleanStmt.match(
-          /^DROP\s+(?:DATABASE|SCHEMA)\s+(IF\s+EXISTS\s+)?([`"\[]?[a-zA-Z0-9_.-]+[`"\]]?)\s*$/i
+          /^DROP\s+(?:DATABASE|SCHEMA)\s+(IF\s+EXISTS\s+)?(`[^`]+`|"[^"]+"|\[[^\]]+\]|[^\s;()]+)\s*$/i
         );
         if (dropDbMatch) {
           const ifExists = Boolean(dropDbMatch[1]);
@@ -450,14 +463,18 @@ export class SqliteEngine {
           continue;
         }
 
-        // 5. Regular SQL/MQL statement against the currently active database
-        const subOutcome = await this.execute(stmt, dialect, false);
+        // 5. Regular SQL/MQL statement against the currently active database (allowDbMeta = false prevents recursion)
+        const subOutcome = await this.execute(stmt, dialect, false, false);
         if (!subOutcome.ok) {
           return subOutcome;
         }
         executedParts.push(subOutcome.executedSql);
         notes.push(...subOutcome.transpilationNotes);
         results.push(...subOutcome.results);
+        diffs.push(...subOutcome.diffs);
+        if (subOutcome.explainPlan.length > 0) {
+          explainPlan = subOutcome.explainPlan;
+        }
         totalRowsAffected += subOutcome.rowsAffected;
       }
 
@@ -470,8 +487,8 @@ export class SqliteEngine {
         rowsAffected: totalRowsAffected,
         durationMs,
         inTransaction: this.isInTransaction(),
-        diffs: [],
-        explainPlan: [],
+        diffs,
+        explainPlan,
       };
     } catch (err) {
       const durationMs = Number((performance.now() - start).toFixed(2));
@@ -486,12 +503,12 @@ export class SqliteEngine {
         inTransaction: this.isInTransaction(),
         diffs: [],
         explainPlan: [],
-        error: explainSqlError(rawMsg, rawSql),
+        error: explainSqlError(rawMsg, rawSql, dialect),
       };
     }
   }
 
-  private runExplain(db: Database, sql: string, notes: string[]): ExecutionOutcome {
+  private runExplain(db: Database, sql: string, notes: string[], dialect: SqlDialect): ExecutionOutcome {
     const start = performance.now();
     // Pick the first explainable statement
     const statements = sql
@@ -532,7 +549,7 @@ export class SqliteEngine {
         inTransaction: this.isInTransaction(),
         diffs: [],
         explainPlan: [],
-        error: explainSqlError(rawMsg, targetStmt),
+        error: explainSqlError(rawMsg, targetStmt, dialect),
       };
     }
   }
@@ -581,14 +598,31 @@ export class SqliteEngine {
 
   private detectDmlTables(sql: string): string[] {
     const tables = new Set<string>();
-    const insertMatches = sql.matchAll(/\bINSERT\s+(?:OR\s+\w+\s+)?INTO\s+["`]?([a-zA-Z_][a-zA-Z0-9_]*)["`]?/gi);
-    for (const m of insertMatches) tables.add(m[1]);
+    const extract = (m: RegExpMatchArray) => m[1] || m[2] || m[3] || m[4];
 
-    const updateMatches = sql.matchAll(/\bUPDATE\s+(?:OR\s+\w+\s+)?["`]?([a-zA-Z_][a-zA-Z0-9_]*)["`]?/gi);
-    for (const m of updateMatches) tables.add(m[1]);
+    const insertMatches = sql.matchAll(
+      /\bINSERT\s+(?:OR\s+\w+\s+)?INTO\s+(?:`([^`]+)`|"([^"]+)"|\[([^\]]+)\]|([^\s(;,]+))/gi
+    );
+    for (const m of insertMatches) {
+      const name = extract(m);
+      if (name) tables.add(name);
+    }
 
-    const deleteMatches = sql.matchAll(/\bDELETE\s+FROM\s+["`]?([a-zA-Z_][a-zA-Z0-9_]*)["`]?/gi);
-    for (const m of deleteMatches) tables.add(m[1]);
+    const updateMatches = sql.matchAll(
+      /\bUPDATE\s+(?:OR\s+\w+\s+)?(?:`([^`]+)`|"([^"]+)"|\[([^\]]+)\]|([^\s(;,]+))/gi
+    );
+    for (const m of updateMatches) {
+      const name = extract(m);
+      if (name) tables.add(name);
+    }
+
+    const deleteMatches = sql.matchAll(
+      /\bDELETE\s+FROM\s+(?:`([^`]+)`|"([^"]+)"|\[([^\]]+)\]|([^\s(;,]+))/gi
+    );
+    for (const m of deleteMatches) {
+      const name = extract(m);
+      if (name) tables.add(name);
+    }
 
     return Array.from(tables);
   }
@@ -800,7 +834,7 @@ export function hasDatabaseMetaCommand(sql: string): boolean {
   const cleaned = sql.replace(/--.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   return (
     /\b(?:CREATE|DROP)\s+(?:DATABASE|SCHEMA)\b/i.test(cleaned) ||
-    /(?:^|;)\s*(?:USE|\\c)\s+[`"\[]?[a-zA-Z0-9_.-]+/i.test(cleaned) ||
+    /(?:^|;)\s*(?:USE|\\c)\b/i.test(cleaned) ||
     /(?:^|;)\s*(?:SHOW\s+(?:DATABASES|SCHEMAS)|\\l|show\s+dbs)\s*(?:;|$)/i.test(cleaned)
   );
 }
